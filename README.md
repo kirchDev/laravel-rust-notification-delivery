@@ -11,6 +11,8 @@
 [![MSRV](https://img.shields.io/crates/msrv/laravel-rust-notification-delivery?style=flat-square&color=dea584)](https://crates.io/crates/laravel-rust-notification-delivery)
 [![License: MIT](https://img.shields.io/crates/l/laravel-rust-notification-delivery.svg?style=flat-square&color=10b981)](LICENSE)
 
+**Looking for Laravel (PHP) or Laravel Go?** → [laravel-notification-delivery](https://github.com/kirchDev/laravel-notification-delivery) · [laravel-go-notification-delivery](https://github.com/kirchDev/laravel-go-notification-delivery)
+
 </div>
 
 ---
