@@ -182,6 +182,26 @@ async fn queues_the_laravel_channels_after_storing_the_row(
 }
 
 #[laravel::test(app = common::create)]
+async fn takes_the_queue_options_and_still_stores_the_row_at_once(
+    _app: Application,
+) -> laravel::Result<()> {
+    use laravel::time::ToSpan;
+    let user = make_user().await?;
+    let notifications = notification::fake();
+
+    to(&user)
+        .queue(notification_of(Kind::Invited))
+        .on_connection("sync")
+        .on_queue("notifications")
+        .delay(30.seconds())
+        .await?;
+
+    assert_eq!(count("delivered_notifications").await?, 1);
+    notifications.assert_sent_to_where::<TestNotification>(&user, |sent| sent.queued());
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
 async fn sends_nothing_through_laravel_rust_outside_the_package(
     _app: Application,
 ) -> laravel::Result<()> {
