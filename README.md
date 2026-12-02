@@ -1,126 +1,244 @@
 <div align="center">
 
-# 🏗️ scaffold
+# 🔔 laravel-rust-notification-delivery
 
-**The kirchDev baseline — everything a new repo should ship with on day one, nothing more**
+**Stored notifications with read state, per-recipient channel preferences and a gate chain that decides delivery before a channel is picked — for [laravel-rust](https://docs.rs/laravel-rust), on the same schema as [laravel-notification-delivery](https://github.com/kirchDev/laravel-notification-delivery).**
+
+[![Crates.io](https://img.shields.io/crates/v/laravel-rust-notification-delivery.svg?style=flat-square&color=4f46e5)](https://crates.io/crates/laravel-rust-notification-delivery)
+[![Downloads](https://img.shields.io/crates/d/laravel-rust-notification-delivery.svg?style=flat-square&color=4f46e5)](https://crates.io/crates/laravel-rust-notification-delivery)
+[![docs.rs](https://img.shields.io/docsrs/laravel-rust-notification-delivery?style=flat-square)](https://docs.rs/laravel-rust-notification-delivery)
+[![Tests](https://img.shields.io/github/actions/workflow/status/kirchDev/laravel-rust-notification-delivery/ci.yml?branch=main&style=flat-square&label=tests)](https://github.com/kirchDev/laravel-rust-notification-delivery/actions/workflows/ci.yml)
+[![MSRV](https://img.shields.io/crates/msrv/laravel-rust-notification-delivery?style=flat-square&color=dea584)](https://crates.io/crates/laravel-rust-notification-delivery)
+[![License: MIT](https://img.shields.io/crates/l/laravel-rust-notification-delivery.svg?style=flat-square&color=10b981)](LICENSE)
 
 </div>
 
 ---
 
-```bash
-gh repo create my-new-repo --template TitusKirch/scaffold
+```rust
+laravel_notification_delivery::to(&user).send(MemberInvited { organisation }).await?;
+
+user.unread_notification_count().await?; // 1 — from a store laravel-rust never kept
 ```
 
-That's it. Click **Use this template** (or use `gh`), edit a handful of placeholders, and the meta layer — lint, format, commit hooks, CI, CodeQL, Dependabot, release-please — is already wired up.
+That's it. The notification is stored, the bell updates, the toast fires if the recipient wants it, and the mail goes out unless they said otherwise — all decided before the notification picks its channels.
 
-## 🚀 Setup
+## 🤔 Why
 
-After clicking **Use this template**:
+Every application that needs a notification bell grows this layer itself, usually twice and never quite the same way. This crate is that layer and nothing else: every notification stays a laravel-rust `#[notification]`, every channel stays a laravel-rust channel. Only the decision changes hands.
 
-1. Clone your new repo.
-2. Replace the placeholders listed in [Customising the template](#-customising-the-template).
-3. Reset release-please as described in [Resetting release-please](#-resetting-release-please).
-4. `pnpm install` — Husky activates the hooks via the `prepare` script.
-5. Add your project code and ship the first commit:
-
-   ```bash
-   git commit -m "chore: initial commit from scaffold"
-   ```
-
-## ✨ What's in the box
-
-- **🟢 Node + pnpm pinned** — `.nvmrc` (Node 24), `pnpm-workspace.yaml` (pnpm 12 with sane defaults), `package.json` with `packageManager`.
-- **🧹 Lint & format via oxc** — `.oxlintrc.json`, `.oxfmtrc.json`, single `pnpm check` gate.
-- **🔷 TypeScript, no build step** — meta scripts and tool configs are `.ts`, run straight off Node 24's native type stripping; `tsconfig.json` + `pnpm typecheck`.
-- **🪝 Commit hooks** — Husky + `lint-staged` + `commitlint` enforcing Conventional Commits.
-- **🤖 Dependency PRs** — Dependabot (npm weekly, actions monthly) + `taze.config.ts` for interactive upgrades.
-- **🔁 release-please** — full workflow + config + manifest so the new repo can publish from its first commit.
-- **🛡️ GitHub workflows as calls** — six stubs pointing at central bodies in [`kirchDev/workflows`](https://github.com/kirchDev/workflows): CI, CodeQL, release-please, the promotion PR and the two queue workflows. 164 lines of trigger instead of a copied pipeline, and a central fix arrives by Dependabot bump.
-- **📋 Issue / PR templates** — bug report and feature request (`.yml` forms), questions routed to Discord, plus a PR checklist.
-- **📄 Standard meta** — `LICENSE`, `CODE_OF_CONDUCT.md`, `CONTRIBUTING.md`, `SECURITY.md`.
-- **🤖 Agent-ready** — `AGENTS.md`, `.tituskirch-skills.json`, baseline `.claude/settings.json` permissions, `pnpm skills:update` wiring.
-
-The actual project code can be anything — PHP, Go, Rust, Vue, plain shell. `scaffold` only owns the meta layer that sits on top.
-
-## 🤖 AI & skills
-
-Every repo from this template is agent-ready on day one:
-
-- **`AGENTS.md`** — one set of guidance for Claude Code and vendor-neutral agent tools (Codex, OpenCode, Cursor, Copilot). Claude Code reads it only while no `CLAUDE.md` sits beside or above it.
-- **`.claude/settings.json`** — baseline permissions: read-only git, `git push` and the `pnpm` check scripts are allowed; destructive git (force-push, `reset --hard`, `clean -f`, …) is denied.
-- **`.tituskirch-skills.json`** — configures the [TitusKirch skills](https://github.com/TitusKirch/skills) (commit, PR, issue, release, docs) per repo.
-
-Install the skill bundle, then keep project-scoped skills fresh:
+## 📦 Installation
 
 ```bash
-pnpm dlx skills add TitusKirch/skills   # add the bundle — npx / yarn dlx / bunx work too
-pnpm skills:update                       # refresh project-scoped skills
+cargo add laravel-rust-notification-delivery
 ```
 
-## 🧰 Customising the template
+The crate brings no database driver of its own: it uses whichever one your application enables on `laravel-rust` (`database-sqlite`, `database-postgres` or `database-mysql`).
 
-Every file below references `TitusKirch/scaffold`, the maintainer's name, or the maintainer's email. Search-and-replace these to your repo's identity before the first push.
+Register the provider and your notification types. The provider brings the config, the migrations, the `notification-delivery:prune` command and the per-request preference cache:
 
-| File                                  | Replace                                                                          |
-| :------------------------------------ | :------------------------------------------------------------------------------- |
-| `package.json`                        | `name`, `description`, `homepage`, `bugs.url`, `repository.url`, `author`        |
-| `README.md`                           | Project title, tagline, hook snippet, every `TitusKirch/scaffold` link           |
-| `LICENSE`                             | Copyright year + holder                                                          |
-| `CODE_OF_CONDUCT.md`                  | Enforcement contact email                                                        |
-| `CONTRIBUTING.md`                     | Every `TitusKirch/scaffold` link, the development setup section                  |
-| `SECURITY.md`                         | Advisory URL, contact email, scope wording                                       |
-| `.github/ISSUE_TEMPLATE/*.yml`        | Generic as shipped. `config.yml` links questions/ideas/possible-bugs to the Discord forum — private repos without a forum drop that block; optionally add stack-specific version fields to `bug_report.yml` |
-| `.github/pull_request_template.md`    | Example commit message in the title hint                                         |
-| `release-please-config.json`          | `packages["."]["package-name"]`                                                  |
-| `AGENTS.md`                           | **Rewrite** for the new repo — scaffold-specific. Keep the name: a `CLAUDE.md` beside it stops Claude Code from reading it |
-| `docs/`                               | Explains the template's own defaults — keep while they hold, replace as the repo's own docs grow |
+```rust
+use laravel::prelude::*;
+use laravel_notification_delivery::{NotificationDeliveryConfig, NotificationDeliveryServiceProvider};
 
-> [!TIP]
-> A quick `grep -rn "TitusKirch/scaffold" .` catches every reference in one sweep.
+fn main() -> ExitCode {
+    Application::configure()
+        .with_providers(|providers| {
+            providers.add(NotificationDeliveryServiceProvider);
+        })
+        .with_config(|config, _| {
+            let delivery = config.section_mut::<NotificationDeliveryConfig>();
+            delivery.types.extend(OrganisationNotification::ALL);
+            delivery.deferrable.add::<MemberInvited, User>();
+        })
+        .run()
+}
+```
+
+The migrations run with your own on the next `migrate`.
 
 > [!IMPORTANT]
-> **Private repo?** Three defaults are public-only. Delete `.github/workflows/codeql.yml` (CodeQL needs GitHub Advanced Security — free only on public repos), swap the MIT `LICENSE` + README footer for a proprietary notice with `package.json` `"license": "UNLICENSED"`, and drop the Discord `contact_links` block from `.github/ISSUE_TEMPLATE/config.yml`. Note too that the workflow bodies live in a **public** repository — a private repo can still call them, but the reverse is not true.
+> Set table names, the morph key column and key types (`tables`, `columns`, `keys`) **before** you migrate — the migrations read the config when they run and bake it into the schema. `keys.notifiable_morph` must match the key type of the models you notify.
 
-## 🔁 Resetting release-please
+## 🚀 Quick start
 
-`scaffold`'s manifest carries the template's own version, so a new repo resets it before its first release — release-please then proposes a first release PR after your first conventional commit on `main`:
+A recipient implements `Notifiable` — a morph type, a key, optionally a mail address:
+
+```rust
+use laravel_notification_delivery::{Key, Notifiable, model_key, model_type};
+
+impl Notifiable for User {
+    fn notifiable_type(&self) -> String { model_type::<Self>().to_owned() }
+    fn notifiable_key(&self) -> Option<Key> { Some(model_key(self)) }
+    fn mail_address(&self) -> Option<Address> { Some(Address::new(&self.email)) }
+}
+```
+
+A type is a stable string key, never a struct name — structs move, and moved structs leave historical rows pointing nowhere:
+
+```rust
+#[derive(Debug)]
+enum OrganisationNotification { MemberInvited }
+
+impl NotificationType for OrganisationNotification {
+    fn value(&self) -> &'static str { "organisation.member.invited" }
+    fn group(&self) -> Option<&'static dyn NotificationGroup> { Some(&Group::Organisation) }
+    fn definition(&self) -> NotificationDefinition {
+        match self {
+            Self::MemberInvited => NotificationDefinition::new()
+                .default([&CoreChannel::Live as &dyn Channel, &CoreChannel::Mail])
+                .locked([&CoreChannel::Inbox as &dyn Channel]),
+        }
+    }
+}
+```
+
+The notification names its type and payload, and asks the gate chain in `channels`:
+
+```rust
+impl TypedNotification for MemberInvited {
+    fn notification_type(&self) -> &'static dyn NotificationType { &OrganisationNotification::MemberInvited }
+    fn payload(&self, _: &dyn Notifiable) -> PayloadData {
+        PayloadData::new("notifications.member_invited")
+    }
+}
+
+#[laravel::notification]
+impl MemberInvited {
+    fn mail(&self, user: &User) -> Message { /* … */ }
+
+    fn channels(&self, user: &User, channels: &mut Selected<Self, User>) {
+        if delivers(user, &CoreChannel::Mail) {
+            channels.add(Mail);
+        }
+    }
+}
+```
+
+Send through `laravel_notification_delivery::to(…)`, with `.send(n)` or `.queue(n)`. `delivers` answers `false` outside such a send, so a notification sent straight through `laravel::notification` never skips the recipient's preferences.
+
+## ✨ Features
+
+- **📥 A real inbox** — stored notifications with read/unread state, keyed by a **stable type string**.
+- **🎚️ Preferences that resolve three ways** — per type, per group, or the type's own default. Sparse storage: a new type ships with its default and no backfill.
+- **🚪 A gate chain before the channel selection** — availability, locked channels, the recipient's choice, then your own suppression policy.
+- **🧩 Channels are a trait, not an enum** — the crate ships `inbox`, `live` and `mail`; you add push, SMS or anything else.
+- **⏳ Deferred delivery** — a held-back channel becomes a queued job that delivers only if the notification is still unread.
+- **📡 One broadcast, two jobs** — the same event carries the data sync **and** the interruption, so switching the toast off never leaves the bell stale.
+- **🧰 Configurable schema** — table names, the morph key column and key types (`Id` / `Uuid` / `Ulid`).
+- **🔁 Shared database with laravel-notification-delivery** — same tables, same migration names.
+
+## 🚦 The gate chain
+
+Per notification, recipient and channel, in order. Each gate can stop the chain.
+
+| #   | Gate                                                                    | Owner   |
+| :-- | :---------------------------------------------------------------------- | :------ |
+| 1   | Does the type know this channel, and can this recipient receive on it?  | crate   |
+| 2   | Is the channel locked? Then send, skipping gates 3 and 4.               | crate   |
+| 3   | Has the recipient switched it off? **No row means undecided, not off.** | crate   |
+| 4   | Does the `SuppressionPolicy` say this is a bad moment?                  | **you** |
+
+| Channel | Does                                                              | Configurable      | Quietable |
+| :------ | :---------------------------------------------------------------- | :---------------- | :-------- |
+| `inbox` | Writes the row **and** broadcasts `NotificationBroadcasted`.      | never             | no        |
+| `live`  | The toast in an open tab — sets `announce` on the payload.        | per type or group | no        |
+| `mail`  | laravel-rust's mail channel; needs a non-empty `mail_address`.    | per type or group | yes       |
+
+Gate 4 defaults to `NeverSuppress`. `DeviceSessionSuppression` holds quietable channels back while the recipient has a device seen within `presence_window` seconds; set it, or your own policy, in `suppression.policy`.
+
+> [!TIP]
+> **"Inbox always, live when online, otherwise mail" needs no escalation logic.** The inbox is locked, `live` sets `announce` and the open tab decides whether a toast appears, and a deferred mail is discarded as soon as `read_at` is set.
 
 <details>
-<summary>The six reset steps</summary>
+<summary>Deferred delivery needs the pair registered</summary>
 
-1. **Manifest** — set `.release-please-manifest.json` to `{ ".": "0.0.0" }` and `package.json` `version` to `0.0.0` (`release-type: node` bumps both).
-2. **Changelog** — delete the inherited `CHANGELOG.md`.
-3. **Config** — update `release-please-config.json` → `packages["."]["package-name"]` to your repo name.
-4. **Workflow permissions** — in **Settings → Actions → General → Workflow permissions**, enable **Read and write permissions** so release-please can open its PR.
-5. **Tags & releases (optional)** — if you copied the repo with history, drop old tags:
+A deferred channel is delivered by the `notification-delivery.deliver-deferred` job, which rebuilds the notification from JSON and loads the recipient again by its key. Register every notification/recipient pair that may be held back:
 
-   ```bash
-   git tag -l | xargs -r git tag -d
-   ```
+```rust
+delivery.deferrable.add::<MemberInvited, User>();  // MemberInvited: Serialize + Deserialize, User: #[model]
+```
 
-   …and clear any stale entries on the GitHub **Releases** tab.
-
-6. **First commit** — push a Conventional Commit on `main` (`feat: …`, `fix: …`). release-please opens the initial release PR; merge it and your first tagged release ships.
+A send that would defer an unregistered pair fails with `NotificationDeliveryError::NotDeferrable` **before** anything is written.
 
 </details>
 
-## 💡 Why "scaffold" and not "template-\*"
+## 📋 Inbox & preferences
 
-Single word, brandable, language-neutral. Future stack-specific templates can sit next to it as `scaffold-laravel`, `scaffold-nuxt`, etc.
+The crate ships **no routes** — every operation is a function you call from your own handlers, so the response shape stays yours. Each takes the recipient first and scopes to their rows:
+
+```rust
+use laravel_notification_delivery::*;
+
+let inbox = list_notifications(&user, 20, false).await?;
+let unread = count_unread_notifications(&user).await?;
+
+mark_notification_as_read(&user, &public_id).await?;
+mark_all_notifications_as_read(&user).await?;
+
+update_notification_preference(
+    &user,
+    PreferenceTarget::Type(&OrganisationNotification::MemberInvited),
+    &CoreChannel::Mail,
+    Some(ChannelPreference::Always),
+).await?;
+let grid = list_notification_preferences(&user).await?;  // the settings page, with where each value came from
+```
+
+A preference resolves three tiers deep — the type row, then the `group:…` row, then the definition's default. A quietable channel takes `Off`, `WhenAway` or `Always` (which skips the suppression policy); any other channel takes `Off` or `On`. Passing `None` **clears** the preference and puts the recipient back on the default.
+
+The `HasNotificationDelivery` trait adds `delivered_notifications`, `unread_notifications`, `unread_notification_count` and `notification_preferences` to every `Notifiable`.
+
+## 📡 Events & broadcasting
+
+| Event                     | When                                         | Payload                                                         |
+| :------------------------ | :------------------------------------------- | :-------------------------------------------------------------- |
+| `NotificationBroadcasted` | A notification was stored (unless the type sets `broadcast(false)`). | `name`, `payload`, `actions`, `publicId`, `announce` |
+| `NotificationRead`        | A mark-as-read actually moved a row.         | `publicId` (`null` after mark-all), `unreadCount`               |
+
+Both broadcast on the private channel `Notifiable::receives_broadcast_notifications_on` names — `<morph>.<key>` by default, such as `private-user.1`. Override it to keep a channel your frontend already authorises.
+
+## 🧹 Pruning
+
+```bash
+cargo run -- notification-delivery:prune                        # windows from config — both unset by default
+cargo run -- notification-delivery:prune --days=365 --read-days=90
+```
+
+Two windows, because read notifications go stale faster than unread ones. Both default to `None`: **never delete**. The command ships unscheduled; a negative window is refused rather than clamped.
+
+## 🔁 Sharing a database with laravel-notification-delivery
+
+The migrations carry the same names, tables, columns and indexes as [laravel-notification-delivery](https://github.com/kirchDev/laravel-notification-delivery)'s for the same settings, so either application can migrate first. Align the morph types and the type keys — the [guide](docs/1.guides/5.share-a-database-with-laravel-notification-delivery.md) walks through it.
+
+## 🚨 Errors and boot checks
+
+The crate's own errors are a `NotificationDeliveryError` with an HTTP status: a preference a channel can't take answers **422**, an unregistered deferrable pair **500**. The provider checks table and column names and duplicate type keys when the application boots, so a config the queries couldn't use stops the deploy instead of failing the first request.
+
+## ⚙️ Configuration
+
+| Setting                                   | Default                      | What it controls                                                       |
+| :---------------------------------------- | :--------------------------- | :--------------------------------------------------------------------- |
+| `tables.*` / `columns.notifiable_morph_key` | `delivered_notifications`, `notification_preferences`, `notifiable_id` | Names. Set **before** migrating. |
+| `keys.primary` / `keys.notifiable_morph`  | `KeyType::Id`                | `Id` / `Uuid` / `Ulid`. Set **before** migrating.                      |
+| `channels`                                | `CoreChannel::ALL`           | The channels a settings page offers. The first of a value wins.        |
+| `types`                                   | empty                        | The types a settings page lists.                                       |
+| `deferrable`                              | empty                        | Notification/recipient pairs a deferred job may rebuild.               |
+| `suppression.policy`                      | `None` (never suppress)      | Gate 4.                                                                |
+| `suppression.presence_window` / `defer`   | `300` / `120` seconds        | `DeviceSessionSuppression`'s windows.                                  |
+| `suppression.devices_table` / `devices_user_foreign_key` | `user_devices` / `user_id` | Where `DeviceSessionSuppression` reads presence.          |
+| `prune.retention_days` / `retention_days_read` | `None`                  | The prune command's windows.                                           |
 
 ## 🤝 Contributing
 
-PRs welcome. Conventional Commits required (enforced via commitlint). Husky runs the project's linters/formatters on `git commit`.
+PRs welcome — branch off and target `dev`. Conventional Commits required (enforced via commitlint); husky lints and formats on `git commit`. `cargo test` runs the suite on in-memory SQLite, each test on its own `#[laravel::test]` application — no host app required. Setup and the full set of checks: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 > [!TIP]
-> Run `pnpm check:fix` before pushing — CI will catch what husky missed.
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for the full workflow.
+> Run `pnpm check:fix` (meta tooling) and `cargo fmt --all` before pushing — CI will catch what husky missed.
 
 ## 🛣️ Versioning
 
-[Semantic Versioning](https://semver.org/) via [release-please](https://github.com/googleapis/release-please) — see [CHANGELOG.md](CHANGELOG.md).
+[Semantic Versioning](https://semver.org/) via [release-please](https://github.com/googleapis/release-please) — see [CHANGELOG.md](CHANGELOG.md). laravel-rust is pre-1.0 as well, so a minor release of this crate may follow a breaking laravel-rust minor.
 
 ## 📄 License
 
