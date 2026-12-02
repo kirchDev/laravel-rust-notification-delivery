@@ -1,0 +1,45 @@
+[package]
+name = "laravel-rust-notification-delivery"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.99"
+description = "The layer laravel-rust's notifications leave out: stored notifications with read state, per-recipient channel preferences, and a gate chain that decides delivery before a channel is picked."
+license = "MIT"
+authors = ["Titus Kirch"]
+repository = "https://github.com/kirchDev/laravel-rust-notification-delivery"
+documentation = "https://docs.rs/laravel-rust-notification-delivery"
+readme = "README.md"
+keywords = ["laravel", "notifications", "inbox", "preferences", "broadcasting"]
+categories = ["web-programming", "database"]
+include = [
+  "/src",
+  "/database",
+  "/build.rs",
+  "/README.md",
+  "/LICENSE",
+  "/CHANGELOG.md"
+]
+
+[lib]
+# Imported as `laravel_notification_delivery`, the way `laravel-rust` is imported as `laravel`.
+name = "laravel_notification_delivery"
+
+[dependencies]
+# `database` for the migrations; the application's own laravel-rust dependency picks the driver.
+laravel-rust = { version = "0.1.2", default-features = false, features = [
+  "database"
+] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2.0.21"
+tokio = { version = "1", features = ["rt"] }
+tracing = "0.1.44"
+
+[dev-dependencies]
+laravel-rust = { version = "0.1.2", default-features = false, features = [
+  "database-sqlite"
+] }
+
+[package.metadata.docs.rs]
+# Standing in for the application, which picks the driver.
+features = ["laravel-rust/database-sqlite"]
