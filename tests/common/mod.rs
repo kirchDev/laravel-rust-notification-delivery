@@ -121,7 +121,7 @@ impl Notifiable for Anonymous {
     }
 }
 
-/// A push channel for laravel-rust to send through.
+/// A push channel for Laravel for Rust to send through.
 #[derive(Clone, Copy)]
 pub struct Push;
 
