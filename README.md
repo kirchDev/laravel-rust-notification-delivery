@@ -2,7 +2,7 @@
 
 # 🔔 laravel-rust-notification-delivery
 
-**Stored notifications with read state, per-recipient channel preferences and a gate chain that decides delivery before a channel is picked — for [Laravel for Rust](https://docs.rs/laravel-rust), on the same schema as [laravel-notification-delivery](https://github.com/kirchDev/laravel-notification-delivery).**
+**Notification delivery for [Laravel for Rust](https://docs.rs/laravel-rust) — stored notifications with read state, per-recipient channel preferences, and a gate chain that decides delivery before any channel runs, on the same schema as [laravel-notification-delivery](https://github.com/kirchDev/laravel-notification-delivery).**
 
 [![Crates.io](https://img.shields.io/crates/v/laravel-rust-notification-delivery.svg?style=flat-square&color=4f46e5)](https://crates.io/crates/laravel-rust-notification-delivery)
 [![Downloads](https://img.shields.io/crates/d/laravel-rust-notification-delivery.svg?style=flat-square&color=4f46e5)](https://crates.io/crates/laravel-rust-notification-delivery)
