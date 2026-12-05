@@ -1,6 +1,6 @@
-//! The layer [laravel-rust](https://docs.rs/laravel-rust)'s notifications leave out: stored
+//! Notification delivery for [Laravel for Rust](https://docs.rs/laravel-rust): stored
 //! notifications with read state, per-recipient channel preferences, and a gate chain that
-//! decides delivery before a channel is picked.
+//! decides delivery before any channel runs.
 //!
 //! The schema matches
 //! [`kirchdev/laravel-notification-delivery`](https://github.com/kirchDev/laravel-notification-delivery),
