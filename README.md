@@ -2,7 +2,7 @@
 
 # 🔔 laravel-rust-notification-delivery
 
-**Stored notifications with read state, per-recipient channel preferences and a gate chain that decides delivery before a channel is picked — for [laravel-rust](https://docs.rs/laravel-rust), on the same schema as [laravel-notification-delivery](https://github.com/kirchDev/laravel-notification-delivery).**
+**Stored notifications with read state, per-recipient channel preferences and a gate chain that decides delivery before a channel is picked — for [Laravel for Rust](https://docs.rs/laravel-rust), on the same schema as [laravel-notification-delivery](https://github.com/kirchDev/laravel-notification-delivery).**
 
 [![Crates.io](https://img.shields.io/crates/v/laravel-rust-notification-delivery.svg?style=flat-square&color=4f46e5)](https://crates.io/crates/laravel-rust-notification-delivery)
 [![Downloads](https://img.shields.io/crates/d/laravel-rust-notification-delivery.svg?style=flat-square&color=4f46e5)](https://crates.io/crates/laravel-rust-notification-delivery)
@@ -11,7 +11,7 @@
 [![MSRV](https://img.shields.io/crates/msrv/laravel-rust-notification-delivery?style=flat-square&color=dea584)](https://crates.io/crates/laravel-rust-notification-delivery)
 [![License: MIT](https://img.shields.io/crates/l/laravel-rust-notification-delivery.svg?style=flat-square&color=10b981)](LICENSE)
 
-**Looking for Laravel (PHP) or Laravel Go?** → [laravel-notification-delivery](https://github.com/kirchDev/laravel-notification-delivery) · [laravel-go-notification-delivery](https://github.com/kirchDev/laravel-go-notification-delivery)
+**Looking for Laravel or Laravel for Go?** → [laravel-notification-delivery](https://github.com/kirchDev/laravel-notification-delivery) · [laravel-go-notification-delivery](https://github.com/kirchDev/laravel-go-notification-delivery)
 
 </div>
 
@@ -27,7 +27,7 @@ That's it. The notification is stored, the bell updates, the toast fires if the 
 
 ## 🤔 Why
 
-Every application that needs a notification bell grows this layer itself, usually twice and never quite the same way. This crate is that layer and nothing else: every notification stays a laravel-rust `#[notification]`, every channel stays a laravel-rust channel. Only the decision changes hands.
+Every application that needs a notification bell grows this layer itself, usually twice and never quite the same way. This crate is that layer and nothing else: every notification stays a Laravel for Rust `#[notification]`, every channel stays a Laravel for Rust channel. Only the decision changes hands.
 
 ## 📦 Installation
 
@@ -145,7 +145,7 @@ Per notification, recipient and channel, in order. Each gate can stop the chain.
 | :------ | :---------------------------------------------------------------- | :---------------- | :-------- |
 | `inbox` | Writes the row **and** broadcasts `NotificationBroadcasted`.      | never             | no        |
 | `live`  | The toast in an open tab — sets `announce` on the payload.        | per type or group | no        |
-| `mail`  | laravel-rust's mail channel; needs a non-empty `mail_address`.    | per type or group | yes       |
+| `mail`  | Laravel for Rust's mail channel; needs a non-empty `mail_address`.    | per type or group | yes       |
 
 Gate 4 defaults to `NeverSuppress`. `DeviceSessionSuppression` holds quietable channels back while the recipient has a device seen within `presence_window` seconds; set it, or your own policy, in `suppression.policy`.
 
@@ -240,7 +240,7 @@ PRs welcome — branch off and target `dev`. Conventional Commits required (enfo
 
 ## 🛣️ Versioning
 
-[Semantic Versioning](https://semver.org/) via [release-please](https://github.com/googleapis/release-please) — see [CHANGELOG.md](CHANGELOG.md). laravel-rust is pre-1.0 as well, so a minor release of this crate may follow a breaking laravel-rust minor.
+[Semantic Versioning](https://semver.org/) via [release-please](https://github.com/googleapis/release-please) — see [CHANGELOG.md](CHANGELOG.md). The `laravel-rust` crate is pre-1.0 as well, so a minor release of this crate may follow a breaking minor release of `laravel-rust`.
 
 ## 📄 License
 

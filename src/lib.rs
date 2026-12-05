@@ -1,4 +1,4 @@
-//! The layer [laravel-rust](https://docs.rs/laravel-rust)'s notifications leave out: stored
+//! The layer [Laravel for Rust](https://docs.rs/laravel-rust)'s notifications leave out: stored
 //! notifications with read state, per-recipient channel preferences, and a gate chain that
 //! decides delivery before a channel is picked.
 //!

@@ -56,7 +56,7 @@ async fn takes_a_deferred_channel_out_of_the_send_and_schedules_a_job_instead(
     queue.assert_pushed_where::<DeliverDeferredNotification>(|job| {
         job.channel == "mail" && job.delay() == 120.seconds()
     });
-    // Nothing is left for laravel-rust to send now: inbox and live are the package's own.
+    // Nothing is left for Laravel for Rust to send now: inbox and live are the package's own.
     notifications.assert_nothing_sent();
     Ok(())
 }
