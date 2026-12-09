@@ -1,6 +1,6 @@
 # laravel-rust-notification-delivery
 
-A Rust **library crate**, not an app: stored notifications with read state, per-recipient channel preferences and a gate chain that decides delivery for [laravel-rust](https://docs.rs/laravel-rust) notifications. Imported as `laravel_notification_delivery`. It follows laravel-rust's package guide (https://laravel.com/rust/docs/packages). There is no host app: each test boots its own application from `tests/common/mod.rs` (`#[laravel::test(app = …)]`) on in-memory SQLite.
+A Rust **library crate**, not an app: stored notifications with read state, per-recipient channel preferences and a gate chain that decides delivery for [Laravel for Rust](https://docs.rs/laravel-rust) notifications. Imported as `laravel_notification_delivery`. It follows Laravel for Rust's package guide (https://laravel.com/rust/docs/packages). There is no host app: each test boots its own application from `tests/common/mod.rs` (`#[laravel::test(app = …)]`) on in-memory SQLite.
 
 ## Commands
 
@@ -12,7 +12,7 @@ A Rust **library crate**, not an app: stored notifications with read state, per-
 ## Architecture
 
 - `src/provider.rs` wires everything: the `NotificationDeliveryConfig` section, the migrations, the `notification-delivery:prune` command and the `cache_per_request` middleware; `boot` validates the config.
-- A send (`src/send.rs`, `to(…).send/queue`) runs the gate chain (`src/resolver.rs`) for every recipient inside `preferences::cached`, stores the inbox row (`src/inbox.rs`), schedules deferred channels (`src/deferred.rs`), then hands over to laravel-rust. The notification's `channels` reads the verdict through `delivers`, from the task-local `DECISIONS` — `channels` is synchronous and can't query.
+- A send (`src/send.rs`, `to(…).send/queue`) runs the gate chain (`src/resolver.rs`) for every recipient inside `preferences::cached`, stores the inbox row (`src/inbox.rs`), schedules deferred channels (`src/deferred.rs`), then hands over to Laravel for Rust. The notification's `channels` reads the verdict through `delivers`, from the task-local `DECISIONS` — `channels` is synchronous and can't query.
 - Gate 4 is `config.suppression.policy` (`src/suppression.rs`), `NeverSuppress` when unset.
 - Table names, the morph key column and key types come from the config at run time — in the queries and in the migrations (`database/migrations/*.rs`, helpers in `src/migration.rs`). That is why `StoredNotification` is a `FromRow` struct over `db::table`, not a `#[model]`.
 
