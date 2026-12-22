@@ -16,7 +16,7 @@ use crate::types::NotificationType;
 /// A notification that carries a type key and a payload, and lets the gate chain pick its
 /// channels.
 ///
-/// It stays an ordinary laravel-rust notification: its `#[notification]` impl keeps its `mail`
+/// It stays an ordinary Laravel for Rust notification: its `#[notification]` impl keeps its `mail`
 /// method and friends. All this adds is who decides which of them run. Its `channels` method asks
 /// [`delivers`] instead of deciding itself:
 ///
@@ -108,7 +108,7 @@ impl<'a, N: Notifiable> PendingDelivery<'a, N> {
     /// # Errors
     ///
     /// Fails when a query fails, the suppression policy fails, a deferred channel's notification
-    /// is not registered in [`Deferrable`](crate::Deferrable), or laravel-rust's send fails.
+    /// is not registered in [`Deferrable`](crate::Deferrable), or Laravel for Rust's send fails.
     pub async fn send<T>(self, notification: T) -> laravel::Result<()>
     where
         T: TypedNotification + Notification<N>,
@@ -125,7 +125,7 @@ impl<'a, N: Notifiable> PendingDelivery<'a, N> {
             .await
     }
 
-    /// Like [`send`](Self::send), but queue the laravel-rust channels for a worker. The gate
+    /// Like [`send`](Self::send), but queue the Laravel for Rust channels for a worker. The gate
     /// chain, the inbox row and the broadcast still happen now: the inbox is the record of the
     /// notification and must not wait for a worker.
     pub fn queue<T>(self, notification: T) -> PendingQueuedDelivery<'a, N, T>
@@ -142,7 +142,7 @@ impl<'a, N: Notifiable> PendingDelivery<'a, N> {
     }
 }
 
-/// A notification whose laravel-rust channels are queued when you await it. Start one with
+/// A notification whose Laravel for Rust channels are queued when you await it. Start one with
 /// [`PendingDelivery::queue`].
 #[must_use = "a notification is delivered only when awaited"]
 pub struct PendingQueuedDelivery<'a, N, T> {

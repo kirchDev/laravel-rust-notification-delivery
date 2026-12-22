@@ -63,7 +63,7 @@ async fn stores_the_notification_and_broadcasts_it(_app: Application) -> laravel
             && event.notification.announce
             && event.channel == format!("user.{}", user.id)
     });
-    // Inbox and live are the package's own; laravel-rust sends the rest.
+    // Inbox and live are the package's own; Laravel for Rust sends the rest.
     notifications.assert_sent_to_where::<TestNotification>(&user, |sent| sent.mail().is_some());
     Ok(())
 }

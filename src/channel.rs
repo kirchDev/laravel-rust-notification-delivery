@@ -59,7 +59,7 @@ pub enum CoreChannel {
     Inbox,
     /// The toast in an open tab: sets `announce` on the broadcast payload.
     Live,
-    /// laravel-rust's mail channel.
+    /// Laravel for Rust's mail channel.
     Mail,
 }
 
