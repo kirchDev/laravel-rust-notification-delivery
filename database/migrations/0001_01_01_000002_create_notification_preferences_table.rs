@@ -1,6 +1,6 @@
 use laravel::db::Transaction;
 
-use crate::migration::{config, key_column, primary_key};
+use crate::migration::{channel_length, config, key_column, primary_key};
 
 pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     let config = config();
@@ -14,7 +14,9 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
             table.string("notifiable_type");
             key_column(table, &morph_key, config.keys.notifiable_morph);
             table.string("type");
-            table.string("channel");
+            table
+                .string("channel")
+                .length(channel_length(config.keys.notifiable_morph));
             table.boolean("enabled");
             table.timestamps();
             table
