@@ -1,11 +1,11 @@
 use std::collections::HashMap;
 
-use laravel::notification::{Notifiables, Notification, PendingNotification};
+use laravel::notification::{Notifiables, Notification, PendingNotification, PendingQueue};
 use laravel::time::Moment;
 
 use crate::channel::{Channel, CoreChannel};
 use crate::decision::DeliveryDecision;
-use crate::deferred;
+use crate::deferred::{self, Choices, Hold};
 use crate::inbox;
 use crate::notifiable::Notifiable;
 use crate::payload::PayloadData;
@@ -130,7 +130,15 @@ impl<'a, N: Notifiable> PendingDelivery<'a, N> {
             notifiables,
             locale,
         } = self;
-        let decisions = prepare(&notifiables, &notification, locale.as_deref()).await?;
+        let decisions = prepare(
+            &notifiables,
+            &notification,
+            &Choices {
+                locale: locale.clone(),
+                ..Choices::default()
+            },
+        )
+        .await?;
         DECISIONS
             .scope(
                 decisions,
@@ -204,14 +212,13 @@ impl<N: Notifiable, T: TypedNotification + Notification<N>> PendingQueuedDeliver
             queue,
             delay,
         } = self;
-        let decisions = prepare(&notifiables, &notification, locale.as_deref()).await?;
-        let mut pending = addressed(notifiables, locale).queue(notification);
-        if let Some(connection) = connection {
-            pending = pending.on_connection(connection);
-        }
-        if let Some(queue) = queue {
-            pending = pending.on_queue(queue);
-        }
+        let choices = Choices {
+            locale,
+            connection,
+            queue,
+        };
+        let decisions = prepare(&notifiables, &notification, &choices).await?;
+        let mut pending = placed(notifiables, notification, choices);
         if let Some(delay) = delay {
             pending = pending.delay(delay);
         }
@@ -242,14 +249,30 @@ fn addressed<'a, N: Notifiable>(
     }
 }
 
+/// Laravel for Rust's own queued notification, with everything the sender chose for it.
+fn placed<'a, N: Notifiable, T: Notification<N>>(
+    notifiables: impl Notifiables<'a, N>,
+    notification: T,
+    choices: Choices,
+) -> PendingQueue<'a, N, T> {
+    let mut pending = addressed(notifiables, choices.locale).queue(notification);
+    if let Some(connection) = choices.connection {
+        pending = pending.on_connection(connection);
+    }
+    if let Some(queue) = choices.queue {
+        pending = pending.on_queue(queue);
+    }
+    pending
+}
+
 /// Decide for every recipient, then act on the decisions: the inbox row and its broadcast first,
 /// then the deferred jobs. Nothing is stored or scheduled until every recipient is decided and
-/// every deferral is known to be deliverable later, so a configuration error never leaves half a
+/// the job for every deferral is built, so a configuration error never leaves half a
 /// send behind.
 async fn prepare<N, T>(
     notifiables: &[&N],
     notification: &T,
-    locale: Option<&str>,
+    choices: &Choices,
 ) -> laravel::Result<HashMap<usize, DeliveryDecision>>
 where
     N: Notifiable,
@@ -272,16 +295,25 @@ where
             None
         };
 
-        let mut decisions = HashMap::with_capacity(decided.len());
+        let mut ready = Vec::with_capacity(decided.len());
         for (notifiable, decision) in decided {
+            let mut holds = Vec::new();
+            if let Some(entry) = deferrals {
+                for held in decision.deferred() {
+                    holds.push(Hold::new(entry, notification, notifiable, held, choices)?);
+                }
+            }
+            ready.push((notifiable, decision, holds));
+        }
+
+        let mut decisions = HashMap::with_capacity(ready.len());
+        for (notifiable, decision, holds) in ready {
             if decision.delivers(&CoreChannel::Inbox) {
                 let payload = notification.payload(notifiable);
                 inbox::store(notifiable, notification_type, &payload, &decision).await?;
             }
-            if let Some(entry) = deferrals {
-                for held in decision.deferred() {
-                    deferred::schedule(entry, notification, notifiable, held, locale).await?;
-                }
+            for hold in holds {
+                hold.schedule().await?;
             }
             decisions.insert(address(notifiable), decision);
         }
@@ -290,13 +322,13 @@ where
     .await
 }
 
-/// Send `notification` to `notifiable` on exactly the channels `decision` lets through, without
+/// Queue `notification` to `notifiable` on exactly the channels `decision` lets through, without
 /// storing or scheduling anything: what a deferred delivery does once its delay expires.
-pub(crate) async fn deliver_now<N, T>(
+pub(crate) async fn deliver_later<N, T>(
     notifiable: &N,
     notification: T,
     decision: DeliveryDecision,
-    locale: Option<String>,
+    choices: Choices,
 ) -> laravel::Result<()>
 where
     N: Notifiable,
@@ -306,9 +338,7 @@ where
     DECISIONS
         .scope(
             decisions,
-            addressed(notifiable, locale)
-                .send(notification)
-                .into_future(),
+            placed(notifiable, notification, choices).into_future(),
         )
         .await
 }

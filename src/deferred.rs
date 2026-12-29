@@ -1,6 +1,7 @@
 use std::any::{Any, type_name};
 use std::fmt;
 
+use laravel::config::queue::ConnectionConfig;
 use laravel::db::{self, col};
 use laravel::model::Model;
 use laravel::notification::Notification;
@@ -18,7 +19,7 @@ use crate::models::notifications_of;
 use crate::notifiable::Notifiable;
 use crate::preferences::cached;
 use crate::resolver;
-use crate::send::{TypedNotification, deliver_now};
+use crate::send::{TypedNotification, deliver_later};
 use crate::suppression::BoxFuture;
 
 /// One notification and recipient type the deferred delivery job can rebuild.
@@ -113,20 +114,63 @@ pub(crate) fn entry_for<T: 'static, N: 'static>() -> laravel::Result<Entry> {
         })
 }
 
-/// Queue the job that delivers `held` when its delay expires.
-pub(crate) async fn schedule<T: Any, N: Any>(
-    entry: Entry,
-    notification: &T,
-    notifiable: &N,
-    held: &Deferred,
-    locale: Option<&str>,
-) -> laravel::Result<()> {
-    let delay = i64::try_from(held.delay_seconds).unwrap_or(i64::MAX);
-    let mut job =
-        DeliverDeferredNotification::from_entry(entry, notification, notifiable, held.channel)?;
-    job.locale = locale.map(str::to_owned);
-    job.dispatch().delay(delay.seconds()).await?;
-    Ok(())
+/// What the sender chose for the whole send, which a held-back channel keeps.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Choices {
+    pub locale: Option<String>,
+    pub connection: Option<String>,
+    pub queue: Option<String>,
+}
+
+/// The job that delivers one held-back channel, ready to be queued.
+pub(crate) struct Hold {
+    job: DeliverDeferredNotification,
+    delay_seconds: u64,
+}
+
+impl Hold {
+    pub(crate) fn new<T: Any, N: Any>(
+        entry: Entry,
+        notification: &T,
+        notifiable: &N,
+        held: &Deferred,
+        choices: &Choices,
+    ) -> laravel::Result<Self> {
+        let mut job =
+            DeliverDeferredNotification::from_entry(entry, notification, notifiable, held.channel)?;
+        job.locale.clone_from(&choices.locale);
+        job.connection.clone_from(&choices.connection);
+        job.queue.clone_from(&choices.queue);
+        Ok(Self {
+            job,
+            delay_seconds: held.delay_seconds,
+        })
+    }
+
+    /// Queue the job on the sender's connection and queue.
+    pub(crate) async fn schedule(self) -> laravel::Result<()> {
+        let delay = i64::try_from(self.delay_seconds).unwrap_or(i64::MAX);
+        let connection = self.job.connection.clone().filter(|name| can_wait(name));
+        let queue = self.job.queue.clone();
+        let mut pending = self.job.dispatch().delay(delay.seconds());
+        if let Some(connection) = connection {
+            pending = pending.on_connection(connection);
+        }
+        if let Some(queue) = queue {
+            pending = pending.on_queue(queue);
+        }
+        pending.await?;
+        Ok(())
+    }
+}
+
+/// Whether a job on this connection can wait. A `sync` connection runs it at once whatever its
+/// delay, which would turn the hold into a send, so the hold goes to the default connection.
+fn can_wait(connection: &str) -> bool {
+    !matches!(
+        laravel::config().queue.connections.get(connection),
+        Some(ConnectionConfig::Sync)
+    )
 }
 
 /// One channel the suppression policy held back, delivered or discarded when its delay expires.
@@ -141,21 +185,28 @@ pub(crate) async fn schedule<T: Any, N: Any>(
 ///
 /// It sends only the held channel rather than re-sending the notification, because sending it
 /// again would write a second inbox row for something that was already delivered.
+///
+/// It queues that channel rather than sending it itself, so the delivery is Laravel for Rust's own
+/// job: on the channel's connection and queue unless the sender chose others, encrypted, and
+/// retried as `MAIL_TRIES` and its counterparts say.
 #[derive(Clone, Debug, Queueable)]
 pub struct DeliverDeferredNotification {
     /// The registered pair that rebuilds the notification and its recipient.
     pub notification: String,
-    /// The notification, as JSON.
-    pub data: Json,
+    /// The notification as JSON, encrypted with the application key: it waits in the queue as
+    /// long as the hold lasts and may carry anything, a sign-in code included.
+    pub data: String,
     /// The recipient's model key, as JSON.
     pub notifiable: Json,
     /// The value of the held channel.
     pub channel: String,
     /// The language the sender chose with [`PendingDelivery::locale`](crate::PendingDelivery::locale),
-    /// or `None` for the one the recipient prefers. Defaulted, so jobs queued by a version without
-    /// it still run.
-    #[serde(default)]
+    /// or `None` for the one the recipient prefers.
     pub locale: Option<String>,
+    /// The queue connection the sender chose, or `None` for the channel's own.
+    pub connection: Option<String>,
+    /// The queue the sender chose, or `None` for the channel's own.
+    pub queue: Option<String>,
 }
 
 impl DeliverDeferredNotification {
@@ -164,7 +215,7 @@ impl DeliverDeferredNotification {
     /// # Errors
     ///
     /// Fails when the pair is not registered in [`Deferrable`], or the notification or the
-    /// recipient's key can't be serialized.
+    /// recipient's key can't be serialized, or the application has no key to encrypt with.
     pub fn new<T: 'static, N: 'static>(
         notification: &T,
         notifiable: &N,
@@ -181,15 +232,23 @@ impl DeliverDeferredNotification {
     ) -> laravel::Result<Self> {
         Ok(Self {
             notification: entry.name.to_owned(),
-            data: (entry.notification)(notification)?,
+            data: laravel::crypt::encrypt((entry.notification)(notification)?)?,
             notifiable: (entry.notifiable)(notifiable)?,
             channel: channel.value().to_owned(),
             locale: None,
+            connection: None,
+            queue: None,
         })
     }
 }
 
-#[job(name = "notification-delivery.deliver-deferred")]
+// Laravel for Rust's own retries for a delivery. A retry is safe: queueing the channel is the last
+// thing the job does.
+#[job(
+    name = "notification-delivery.deliver-deferred",
+    tries = 3,
+    backoff = [10.seconds(), 1.minutes()],
+)]
 impl DeliverDeferredNotification {
     async fn handle(self) -> laravel::Result<()> {
         let Some(entry) = settings().deferrable.find(&self.notification) else {
@@ -220,7 +279,7 @@ where
         else {
             return Ok(());
         };
-        let notification: T = serde_json::from_value(job.data)?;
+        let notification: T = laravel::crypt::decrypt(&job.data)?;
         let notification_type = notification.notification_type();
 
         if was_read(&notifiable, notification_type.value()).await? {
@@ -244,7 +303,12 @@ where
         }
 
         let decision = DeliveryDecision::new(vec![channel], Vec::new(), Vec::new());
-        deliver_now(&notifiable, notification, decision, job.locale).await
+        let choices = Choices {
+            locale: job.locale,
+            connection: job.connection,
+            queue: job.queue,
+        };
+        deliver_later(&notifiable, notification, decision, choices).await
     })
     .await
 }
