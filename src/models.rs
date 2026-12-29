@@ -1,4 +1,4 @@
-use laravel::db::{self, AnyRow, Builder, FromRow, Value, Values, col};
+use laravel::db::{self, Builder, FromRow, Row, Value, Values, col};
 use laravel::time::Timestamp;
 use serde_json::Value as Json;
 
@@ -47,7 +47,7 @@ impl StoredNotification {
 }
 
 impl FromRow for StoredNotification {
-    fn from_row(row: &AnyRow) -> laravel::Result<Self> {
+    fn from_row(row: &Row) -> laravel::Result<Self> {
         let config = settings();
         Ok(Self {
             id: row.try_get("id")?,

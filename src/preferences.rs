@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use std::future::Future;
 use std::sync::Arc;
 
-use laravel::db::{self, AnyRow, FromRow, col};
+use laravel::db::{self, FromRow, Row, col};
 use laravel::http::{Next, Request, Response, middleware};
 
 use crate::channel::{Channel, ChannelPreference};
@@ -49,13 +49,13 @@ struct Stored {
 /// One recipient's stored rows, keyed by `type|channel`.
 type Rows = Arc<HashMap<String, Stored>>;
 
-struct Row {
+struct Preference {
     key: String,
     stored: Stored,
 }
 
-impl FromRow for Row {
-    fn from_row(row: &AnyRow) -> laravel::Result<Self> {
+impl FromRow for Preference {
+    fn from_row(row: &Row) -> laravel::Result<Self> {
         let preference: String = row.try_get("type")?;
         let channel: String = row.try_get("channel")?;
         Ok(Self {
@@ -132,7 +132,7 @@ async fn rows_for(notifiable: &dyn Notifiable) -> laravel::Result<Rows> {
                     col(config.columns.notifiable_morph_key.as_str())
                         .eq(key.bind(config.keys.notifiable_morph)),
                 )
-                .get::<Row>()
+                .get::<Preference>()
                 .await?;
             Arc::new(rows.into_iter().map(|row| (row.key, row.stored)).collect())
         }

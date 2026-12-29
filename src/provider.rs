@@ -9,6 +9,8 @@ use crate::console::PruneDeliveredNotifications;
 use crate::error::NotificationDeliveryError;
 use crate::preferences::cache_per_request;
 
+laravel::db::migrations!(fn migrations = "database/migrations");
+
 /// Registers the config, the migrations, the prune command and the per-request preference cache.
 ///
 /// ```ignore
@@ -24,8 +26,7 @@ impl ServiceProvider for NotificationDeliveryServiceProvider {
     }
 
     fn register(&self, app: &mut Registrar) {
-        app.migrations()
-            .add(laravel::db::migrations!("database/migrations"));
+        app.migrations().add(migrations());
         app.commands().add::<PruneDeliveredNotifications>();
         app.middleware().append(cache_per_request);
     }

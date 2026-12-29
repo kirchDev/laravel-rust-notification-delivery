@@ -13,7 +13,7 @@ async fn columns(table: &str) -> laravel::Result<Vec<(String, String, bool)>> {
     let rows = laravel::resolve::<DatabaseManager>()
         .await?
         .default_connection()?
-        .query(laravel::db::sqlx::AssertSqlSafe(format!(
+        .query(laravel::db::AssertSqlSafe(format!(
             "SELECT name, type, \"notnull\" FROM pragma_table_info('{table}') ORDER BY cid"
         )))
         .select()
@@ -260,7 +260,15 @@ async fn keys_stored_rows_by_uuid(_app: Application) -> laravel::Result<()> {
 
 #[laravel::test(app = ulid_keys)]
 async fn keys_stored_rows_by_ulid(_app: Application) -> laravel::Result<()> {
-    round_trips_a_text_key(26).await
+    round_trips_a_text_key(26).await?;
+    // Lowercase, as Laravel writes them: a database that compares by case has to find a row
+    // whichever side stored it.
+    let id = db::table("delivered_notifications")
+        .value::<String>("id")
+        .await?
+        .expect("a stored row");
+    assert_eq!(id, id.to_lowercase());
+    Ok(())
 }
 
 async fn boot_error(
