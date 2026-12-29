@@ -12,6 +12,7 @@ use laravel_notification_delivery::{
     ChannelPreference, CoreChannel, DeliverDeferredNotification, NeverSuppress,
     NotificationDeliveryError, SuppressionDecision, SuppressionPolicy, resolver, to,
 };
+use serde_json::json;
 
 async fn immediate(user: &User, kind: Kind) -> laravel::Result<Vec<&'static str>> {
     Ok(resolver::decide(user, kind.notification_type())
@@ -395,5 +396,110 @@ async fn lets_a_stored_row_override_an_always_default(_app: Application) -> lara
             "case {index}"
         );
     }
+    Ok(())
+}
+
+#[laravel::test(app = common::deferring)]
+async fn delivers_a_held_back_channel_in_the_language_the_sender_chose(
+    _app: Application,
+) -> laravel::Result<()> {
+    let user = make_user().await?;
+    let notifications = notification::fake();
+
+    // The test queue runs the held-back job at once.
+    to(&user)
+        .locale("de")
+        .send(notification_of(Kind::Invited))
+        .await?;
+
+    notifications.assert_sent_to_where::<TestNotification>(&user, |sent| {
+        sent.mail().and_then(|mail| mail.text()) == Some("de")
+    });
+    Ok(())
+}
+
+#[laravel::test(app = common::deferring)]
+async fn encrypts_the_notification_a_held_back_job_carries(
+    _app: Application,
+) -> laravel::Result<()> {
+    let user = make_user().await?;
+    let queue = queue::fake();
+    let notification = notification_with(Kind::Invited, json!({ "code": "731-secret" }));
+
+    to(&user).send(notification.clone()).await?;
+
+    let jobs = queue.pushed::<DeliverDeferredNotification>();
+    assert_eq!(jobs.len(), 1);
+    assert!(!format!("{:?}", jobs[0].job()).contains("731-secret"));
+    assert_eq!(
+        laravel::crypt::decrypt::<TestNotification>(&jobs[0].data)?,
+        notification
+    );
+    Ok(())
+}
+
+#[laravel::test(app = common::deferring)]
+async fn holds_a_channel_on_the_connection_and_queue_the_sender_chose(
+    _app: Application,
+) -> laravel::Result<()> {
+    let user = make_user().await?;
+    let queue = queue::fake();
+
+    to(&user)
+        .queue(notification_of(Kind::Invited))
+        .on_connection("database")
+        .on_queue("bulk")
+        .await?;
+
+    queue.assert_pushed_where::<DeliverDeferredNotification>(|job| {
+        job.connection() == "database"
+            && job.queue() == "bulk"
+            && job.connection.as_deref() == Some("database")
+            && job.queue.as_deref() == Some("bulk")
+    });
+    Ok(())
+}
+
+fn deferring_on_the_database() -> Application {
+    configure_with(|config| config.suppression.policy = Some(Arc::new(DeferMail)))
+        .with_config(|config, _| config.queue.default = "database".to_owned())
+        .create()
+}
+
+#[laravel::test(app = deferring_on_the_database)]
+async fn holds_a_channel_on_the_default_connection_when_the_chosen_one_cannot_wait(
+    _app: Application,
+) -> laravel::Result<()> {
+    let user = make_user().await?;
+    let queue = queue::fake();
+
+    to(&user)
+        .queue(notification_of(Kind::Invited))
+        .on_connection("sync")
+        .await?;
+
+    // The delivery itself still goes where the sender wanted it, once the hold is over.
+    queue.assert_pushed_where::<DeliverDeferredNotification>(|job| {
+        job.connection() == "database" && job.connection.as_deref() == Some("sync")
+    });
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn queues_the_held_back_channel_as_the_frameworks_own_delivery(
+    app: Application,
+) -> laravel::Result<()> {
+    let user = make_user().await?;
+    let mut job = held(&user, Kind::Invited, &CoreChannel::Mail);
+    job.connection = Some("database".to_owned());
+    job.queue = Some("bulk".to_owned());
+    let mail = laravel::mail::fake();
+
+    app.job(job).await.assert_succeeded();
+
+    let queued = mail.queued::<laravel::mail::Message>();
+    assert_eq!(queued.len(), 1);
+    assert_eq!(queued[0].connection(), "database");
+    assert_eq!(queued[0].queue(), "bulk");
     Ok(())
 }

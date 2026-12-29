@@ -46,18 +46,19 @@ pub trait Notifiable: Any + Send + Sync {
         None
     }
 
-    /// The private channel the package's events broadcast on, without the `private-` prefix.
+    /// The private channels the package's events broadcast on, without the `private-` prefix.
     ///
     /// Defaults to `<notifiable_type>.<key>`, such as `user.1`; the key is left empty for a
-    /// recipient without one. Override it to keep a channel the frontend already authorises.
-    fn receives_broadcast_notifications_on(&self) -> String {
-        format!(
+    /// recipient without one. Override it to keep a channel the frontend already authorises,
+    /// or to reach several. None at all switches the broadcasts off.
+    fn receives_broadcast_notifications_on(&self) -> Vec<String> {
+        vec![format!(
             "{}.{}",
             self.notifiable_type(),
             self.notifiable_key()
                 .map(|key| key.to_string())
                 .unwrap_or_default()
-        )
+        )]
     }
 }
 

@@ -61,7 +61,7 @@ async fn stores_the_notification_and_broadcasts_it(_app: Application) -> laravel
     events.assert_dispatched_where::<NotificationBroadcasted>(|event| {
         event.notification.public_id.as_deref() == Some(public_id.as_str())
             && event.notification.announce
-            && event.channel == format!("user.{}", user.id)
+            && event.channels == [format!("user.{}", user.id)]
     });
     // Inbox and live are the package's own; Laravel for Rust sends the rest.
     notifications.assert_sent_to_where::<TestNotification>(&user, |sent| sent.mail().is_some());
@@ -126,7 +126,10 @@ async fn broadcasts_on_a_channel_the_recipient_names_itself(
 ) -> laravel::Result<()> {
     let user = BroadcastRoutingUser(make_user().await?);
     let event = NotificationBroadcasted::new(&user, PayloadData::new("n"));
-    assert_eq!(event.channel, format!("inbox.{}", user.0.id));
+    assert_eq!(
+        event.channels,
+        [format!("inbox.{}", user.0.id), "support".to_owned()]
+    );
     Ok(())
 }
 
@@ -453,5 +456,32 @@ async fn reads_the_stored_payload_back_as_the_object_that_wrote_it(
     assert_eq!(payload.public_id, None);
     assert!(!payload.announce);
     assert_eq!(user.delivered_notifications(20).await?.len(), 1);
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn sends_and_queues_in_the_language_the_sender_chose(
+    _app: Application,
+) -> laravel::Result<()> {
+    let user = make_user().await?;
+    let notifications = notification::fake();
+    let in_language = |language: &'static str| {
+        move |sent: &notification::SentNotification<TestNotification>| {
+            sent.mail().and_then(|mail| mail.text()) == Some(language)
+        }
+    };
+
+    to(&user).send(notification_of(Kind::Invited)).await?;
+    notifications.assert_sent_to_where(&user, in_language("en"));
+    to(&user)
+        .locale("de")
+        .send(notification_of(Kind::Invited))
+        .await?;
+    notifications.assert_sent_to_where(&user, in_language("de"));
+    to(&user)
+        .locale("fr")
+        .queue(notification_of(Kind::Invited))
+        .await?;
+    notifications.assert_sent_to_where(&user, in_language("fr"));
     Ok(())
 }

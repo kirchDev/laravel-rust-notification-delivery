@@ -126,15 +126,15 @@ async fn sends_a_channel_that_does_not_interrupt_out_of_band_through_the_recheck
 }
 
 #[laravel::test(app = common::create)]
-async fn routes_a_read_to_the_channel_a_recipient_names_for_itself(
+async fn routes_a_read_to_the_channels_a_recipient_names_for_itself(
     _app: Application,
 ) -> laravel::Result<()> {
     let user = BroadcastRoutingUser(make_user().await?);
     assert_eq!(
-        NotificationRead::new(&user, None, 0).channel,
-        format!("inbox.{}", user.0.id)
+        NotificationRead::new(&user, None, 0).channels,
+        [format!("inbox.{}", user.0.id), "support".to_owned()]
     );
     // A recipient without a key still gets a channel name, with the key left empty.
-    assert_eq!(NotificationRead::new(&Unsaved, None, 0).channel, "user.");
+    assert_eq!(NotificationRead::new(&Unsaved, None, 0).channels, ["user."]);
     Ok(())
 }

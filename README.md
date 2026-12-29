@@ -35,7 +35,7 @@ Every application that needs a notification bell grows this layer itself, usuall
 cargo add laravel-rust-notification-delivery
 ```
 
-The crate brings no database driver of its own: it uses whichever one your application enables on `laravel-rust` (`database-sqlite`, `database-postgres` or `database-mysql`).
+The crate brings no database driver of its own: it uses whichever one your application enables on `laravel-rust` 0.7 (`database-sqlite`, `database-postgres` or `database-mysql`).
 
 Register the provider and your notification types. The provider brings the config, the migrations, the `notification-delivery:prune` command and the per-request preference cache:
 
@@ -117,7 +117,7 @@ impl MemberInvited {
 }
 ```
 
-Send through `laravel_notification_delivery::to(…)`, with `.send(n)` or `.queue(n)`. `delivers` answers `false` outside such a send, so a notification sent straight through `laravel::notification` never skips the recipient's preferences.
+Send through `laravel_notification_delivery::to(…)`, with `.send(n)` or `.queue(n)`; `.locale("de")` before either picks the language of the messages, held-back ones included. `delivers` answers `false` outside such a send, so a notification sent straight through `laravel::notification` never skips the recipient's preferences.
 
 ## ✨ Features
 
@@ -125,7 +125,7 @@ Send through `laravel_notification_delivery::to(…)`, with `.send(n)` or `.queu
 - **🎚️ Preferences that resolve three ways** — per type, per group, or the type's own default. Sparse storage: a new type ships with its default and no backfill.
 - **🚪 A gate chain before the channel selection** — availability, locked channels, the recipient's choice, then your own suppression policy.
 - **🧩 Channels are a trait, not an enum** — the crate ships `inbox`, `live` and `mail`; you add push, SMS or anything else.
-- **⏳ Deferred delivery** — a held-back channel becomes a queued job that delivers only if the notification is still unread.
+- **⏳ Deferred delivery** — a held-back channel becomes a queued job that delivers only if the notification is still unread. The notification waits encrypted, on the connection and queue you chose.
 - **📡 One broadcast, two jobs** — the same event carries the data sync **and** the interruption, so switching the toast off never leaves the bell stale.
 - **🧰 Configurable schema** — table names, the morph key column and key types (`Id` / `Uuid` / `Ulid`).
 - **🔁 Shared database with laravel-notification-delivery** — same tables, same migration names.
@@ -155,7 +155,7 @@ Gate 4 defaults to `NeverSuppress`. `DeviceSessionSuppression` holds quietable c
 <details>
 <summary>Deferred delivery needs the pair registered</summary>
 
-A deferred channel is delivered by the `notification-delivery.deliver-deferred` job, which rebuilds the notification from JSON and loads the recipient again by its key. Register every notification/recipient pair that may be held back:
+A deferred channel is delivered by the `notification-delivery.deliver-deferred` job, which rebuilds the notification and loads the recipient again by its key. The notification is encrypted with your application key while it waits; once the hold is over, the job hands the channel to Laravel for Rust's own queued delivery, with its retries. Register every notification/recipient pair that may be held back:
 
 ```rust
 delivery.deferrable.add::<MemberInvited, User>();  // MemberInvited: Serialize + Deserialize, User: #[model]
@@ -198,7 +198,7 @@ The `HasNotificationDelivery` trait adds `delivered_notifications`, `unread_noti
 | `NotificationBroadcasted` | A notification was stored (unless the type sets `broadcast(false)`). | `name`, `payload`, `actions`, `publicId`, `announce` |
 | `NotificationRead`        | A mark-as-read actually moved a row.         | `publicId` (`null` after mark-all), `unreadCount`               |
 
-Both broadcast on the private channel `Notifiable::receives_broadcast_notifications_on` names — `<morph>.<key>` by default, such as `private-user.1`. Override it to keep a channel your frontend already authorises.
+Both broadcast on the private channels `Notifiable::receives_broadcast_notifications_on` names — `<morph>.<key>` alone by default, such as `private-user.1`. Override it to keep a channel your frontend already authorises, or to reach several.
 
 ## 🧹 Pruning
 
@@ -241,6 +241,9 @@ PRs welcome — branch off and target `dev`. Conventional Commits required (enfo
 ## 🛣️ Versioning
 
 [Semantic Versioning](https://semver.org/) via [bumpthis](https://github.com/kirchDev/bumpthis) — see [CHANGELOG.md](CHANGELOG.md). The `laravel-rust` crate is pre-1.0 as well, so a minor release of this crate may follow a breaking minor release of `laravel-rust`.
+
+> [!WARNING]
+> **Upgrading from 0.1 with ULID keys:** `laravel-rust` 0.4 and later write ULIDs in lowercase, earlier versions in uppercase. Rows this crate stored in uppercase, opt-outs included, keep applying. [Lowercase the keys](docs/1.guides/6.upgrade-to-laravel-rust-0-7.md) of the models you notify, and this crate's rows if Laravel reads them too.
 
 ## 📄 License
 

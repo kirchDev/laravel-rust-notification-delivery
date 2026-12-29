@@ -103,8 +103,8 @@ impl Notifiable for BroadcastRoutingUser {
         self.0.notifiable_key()
     }
 
-    fn receives_broadcast_notifications_on(&self) -> String {
-        format!("inbox.{}", self.0.id)
+    fn receives_broadcast_notifications_on(&self) -> Vec<String> {
+        vec![format!("inbox.{}", self.0.id), "support".to_owned()]
     }
 }
 
@@ -361,8 +361,11 @@ impl TypedNotification for TestNotification {
 
 #[laravel::notification]
 impl TestNotification {
+    /// The body is the language the message was built in.
     fn mail(&self, _: &User) -> Message {
-        Message::new().subject(format!("notification.{}", self.notification_type().value()))
+        Message::new()
+            .subject(format!("notification.{}", self.notification_type().value()))
+            .text(laravel::lang::locale())
     }
 
     #[via(Push)]
@@ -550,7 +553,7 @@ pub async fn statement(sql: impl Into<String>) -> laravel::Result<()> {
     laravel::resolve::<DatabaseManager>()
         .await?
         .default_connection()?
-        .query(laravel::db::sqlx::AssertSqlSafe(sql.into()))
+        .query(laravel::db::AssertSqlSafe(sql.into()))
         .statement()
         .await?;
     Ok(())

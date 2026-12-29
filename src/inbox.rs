@@ -2,7 +2,7 @@ use crate::config::settings;
 use crate::decision::DeliveryDecision;
 use crate::events::NotificationBroadcasted;
 use crate::key::Key;
-use crate::models::{insert, json, morph_values};
+use crate::models::{insert_notification, json, morph_values};
 use crate::notifiable::{Notifiable, morph_of};
 use crate::payload::PayloadData;
 use crate::types::NotificationType;
@@ -28,7 +28,7 @@ pub(crate) async fn store(
     let row = morph_values(morph_type, &key, &config)
         .set("type", notification_type.value())
         .set("payload", json(payload));
-    let id = insert(&config.tables.notifications, row, &config).await?;
+    let id = insert_notification(row, &config).await?;
 
     if notification_type.definition().broadcast {
         NotificationBroadcasted::new(

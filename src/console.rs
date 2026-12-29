@@ -102,7 +102,7 @@ async fn prune(
         }
         let found = ids.len();
         deleted += db::table(table)
-            .filter(col("id").is_in(ids.iter().map(|id| id.bind(config.keys.primary))))
+            .filter(col("id").is_in(ids.iter().map(|id| id.as_stored(config.keys.primary))))
             .delete()
             .await?;
         if (found as u64) < CHUNK {

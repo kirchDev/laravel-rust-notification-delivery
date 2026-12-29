@@ -99,7 +99,7 @@ impl DeviceSessionSuppression {
             return Ok(true);
         };
         db::table(config.suppression.devices_table.as_str())
-            .filter(col(config.suppression.devices_user_foreign_key.as_str()).eq(key))
+            .filter(key.names_foreign(&config.suppression.devices_user_foreign_key))
             .filter(col("revoked_at").is_null())
             .filter(col("last_seen_at").ge(since))
             .exists()
