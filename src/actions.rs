@@ -1,4 +1,4 @@
-use laravel::db::{Values, col};
+use laravel::db::{self, Values, col};
 use serde::Serialize;
 
 use crate::channel::{Channel, ChannelPreference};
@@ -6,7 +6,7 @@ use crate::config::{KeyType, settings};
 use crate::error::NotificationDeliveryError;
 use crate::events::NotificationRead;
 use crate::key::Key;
-use crate::models::{StoredNotification, insert, morph_values, notifications_of, preferences_of};
+use crate::models::{StoredNotification, morph_values, notifications_of, timestamped};
 use crate::notifiable::{Notifiable, morph_of};
 use crate::preferences::{self, PreferenceSource};
 use crate::registry;
@@ -184,13 +184,17 @@ pub async fn update_notification_preference(
     };
 
     let config = settings();
-    let query = preferences_of(notifiable, &config)
-        .expect("a recipient with a key")
-        .filter(col("type").eq(target.key()))
-        .filter(col("channel").eq(channel.value()));
-
     let Some(preference) = preference else {
-        query.delete().await?;
+        db::table(config.tables.preferences.as_str())
+            .filter(col("notifiable_type").eq(morph_type))
+            .filter(
+                col(config.columns.notifiable_morph_key.as_str())
+                    .eq(key.bind(config.keys.notifiable_morph)),
+            )
+            .filter(col("type").eq(target.key()))
+            .filter(col("channel").eq(channel.value()))
+            .delete()
+            .await?;
         preferences::forget(notifiable);
         return Ok(());
     };
@@ -198,22 +202,28 @@ pub async fn update_notification_preference(
     // Both columns on every write: the row is one answer, so stepping back from "always" has to
     // clear the bypass rather than leave it behind.
     let bypass = preference.bypasses_suppression().then_some(true);
-    let columns = Values::new()
+    // One statement on the table's unique index, so two tabs saving the same switch at once both
+    // succeed and the later one wins.
+    let mut row = morph_values(morph_type, &key, &config)
+        .set("type", target.key())
+        .set("channel", channel.value())
         .set("enabled", preference.delivers())
         .set("bypass_suppression", bypass);
-
-    if query.exists().await? {
-        query
-            .update(columns.set("updated_at", laravel::now()))
-            .await?;
-    } else {
-        let row = morph_values(morph_type, &key, &config)
-            .set("type", target.key())
-            .set("channel", channel.value())
-            .set("enabled", preference.delivers())
-            .set("bypass_suppression", bypass);
-        insert(&config.tables.preferences, row, &config).await?;
+    if let Some(id) = Key::generate(config.keys.primary) {
+        row = row.set("id", id.bind(config.keys.primary));
     }
+    db::table(config.tables.preferences.as_str())
+        .upsert(
+            timestamped(row),
+            [
+                "notifiable_type",
+                config.columns.notifiable_morph_key.as_str(),
+                "type",
+                "channel",
+            ],
+            ["enabled", "bypass_suppression", "updated_at"],
+        )
+        .await?;
     preferences::forget(notifiable);
     Ok(())
 }

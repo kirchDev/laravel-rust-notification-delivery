@@ -525,3 +525,28 @@ async fn refuses_a_preference_the_channel_cannot_express(_app: Application) -> l
     assert_eq!(count("notification_preferences").await?, 0);
     Ok(())
 }
+
+#[laravel::test(app = common::create)]
+async fn stores_one_row_when_two_tabs_save_the_same_switch_at_once(
+    _app: Application,
+) -> laravel::Result<()> {
+    let user = make_user().await?;
+    let save = |preference| {
+        store_preference(
+            &user,
+            of_type(&TestNotificationType::Invited),
+            &CoreChannel::Mail,
+            Some(preference),
+        )
+    };
+
+    let (first, second) = tokio::join!(
+        save(ChannelPreference::Off),
+        save(ChannelPreference::Always)
+    );
+    first?;
+    second?;
+
+    assert_eq!(count("notification_preferences").await?, 1);
+    Ok(())
+}
