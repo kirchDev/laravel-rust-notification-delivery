@@ -79,22 +79,6 @@ pub(crate) fn notifications_of(
     )
 }
 
-/// The preferences table, scoped to one recipient, or `None` for a recipient without a key.
-pub(crate) fn preferences_of(
-    notifiable: &dyn Notifiable,
-    config: &NotificationDeliveryConfig,
-) -> Option<Builder> {
-    let key = notifiable.notifiable_key()?;
-    Some(
-        db::table(config.tables.preferences.as_str())
-            .filter(col("notifiable_type").eq(notifiable.notifiable_type()))
-            .filter(
-                col(config.columns.notifiable_morph_key.as_str())
-                    .eq(key.bind(config.keys.notifiable_morph)),
-            ),
-    )
-}
-
 /// The morph columns of a new row for this recipient.
 pub(crate) fn morph_values(
     notifiable_type: String,
@@ -107,23 +91,28 @@ pub(crate) fn morph_values(
     )
 }
 
-/// Insert `row` into `table` with fresh timestamps and return the new row's key: the generated
-/// UUID or ULID, or the key the database assigned.
-pub(crate) async fn insert(
-    table: &str,
+/// `row` with fresh timestamps.
+pub(crate) fn timestamped(row: Values) -> Values {
+    let now = laravel::now();
+    row.set("created_at", now.clone()).set("updated_at", now)
+}
+
+/// Insert `row` into the notifications table with fresh timestamps and return the new row's key:
+/// the generated UUID or ULID, or the key the database assigned.
+pub(crate) async fn insert_notification(
     row: Values,
     config: &NotificationDeliveryConfig,
 ) -> laravel::Result<Key> {
-    let now = laravel::now();
-    let row = row.set("created_at", now.clone()).set("updated_at", now);
+    let table = db::table(config.tables.notifications.as_str());
+    let row = timestamped(row);
     match Key::generate(config.keys.primary) {
         Some(key) => {
-            db::table(table)
+            table
                 .insert(row.set("id", key.bind(config.keys.primary)))
                 .await?;
             Ok(key)
         }
-        None => Ok(Key::Int(db::table(table).insert_get_id(row, "id").await?)),
+        None => Ok(Key::Int(table.insert_get_id(row, "id").await?)),
     }
 }
 
