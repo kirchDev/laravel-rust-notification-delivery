@@ -103,8 +103,8 @@ impl Notifiable for BroadcastRoutingUser {
         self.0.notifiable_key()
     }
 
-    fn receives_broadcast_notifications_on(&self) -> String {
-        format!("inbox.{}", self.0.id)
+    fn receives_broadcast_notifications_on(&self) -> Vec<String> {
+        vec![format!("inbox.{}", self.0.id), "support".to_owned()]
     }
 }
 

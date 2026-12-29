@@ -198,7 +198,7 @@ The `HasNotificationDelivery` trait adds `delivered_notifications`, `unread_noti
 | `NotificationBroadcasted` | A notification was stored (unless the type sets `broadcast(false)`). | `name`, `payload`, `actions`, `publicId`, `announce` |
 | `NotificationRead`        | A mark-as-read actually moved a row.         | `publicId` (`null` after mark-all), `unreadCount`               |
 
-Both broadcast on the private channel `Notifiable::receives_broadcast_notifications_on` names — `<morph>.<key>` by default, such as `private-user.1`. Override it to keep a channel your frontend already authorises.
+Both broadcast on the private channels `Notifiable::receives_broadcast_notifications_on` names — `<morph>.<key>` alone by default, such as `private-user.1`. Override it to keep a channel your frontend already authorises, or to reach several.
 
 ## 🧹 Pruning
 

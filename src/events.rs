@@ -7,7 +7,7 @@ use crate::notifiable::Notifiable;
 use crate::payload::PayloadData;
 
 /// Fired by the inbox when it stores a notification, unless the type's definition switched the
-/// broadcast off. Broadcast as `NotificationBroadcasted` on the recipient's private channel, with
+/// broadcast off. Broadcast as `NotificationBroadcasted` on the recipient's private channels, with
 /// the whole payload, `publicId` and `announce` included.
 ///
 /// The data sync (counter and list) and the interruption (the toast) travel in this one event;
@@ -17,8 +17,8 @@ use crate::payload::PayloadData;
 pub struct NotificationBroadcasted {
     pub notifiable_type: String,
     pub notifiable_key: Option<Key>,
-    /// The private channel it broadcasts on, without the `private-` prefix.
-    pub channel: String,
+    /// The private channels it broadcasts on, without the `private-` prefix.
+    pub channels: Vec<String>,
     pub notification: PayloadData,
 }
 
@@ -28,15 +28,22 @@ impl NotificationBroadcasted {
         Self {
             notifiable_type: notifiable.notifiable_type(),
             notifiable_key: notifiable.notifiable_key(),
-            channel: notifiable.receives_broadcast_notifications_on(),
+            channels: notifiable.receives_broadcast_notifications_on(),
             notification,
         }
     }
 }
 
+fn private(names: &[String]) -> laravel::Result<Vec<Channel>> {
+    names
+        .iter()
+        .map(|name| Channel::private(name.clone()))
+        .collect()
+}
+
 impl Broadcast for NotificationBroadcasted {
     fn broadcast_on(&self) -> laravel::Result<Vec<Channel>> {
-        Ok(vec![Channel::private(self.channel.clone())?])
+        private(&self.channels)
     }
 
     /// An explicit name, so the frontend listens for `NotificationBroadcasted` rather than for
@@ -57,8 +64,8 @@ impl Broadcast for NotificationBroadcasted {
 pub struct NotificationRead {
     pub notifiable_type: String,
     pub notifiable_key: Option<Key>,
-    /// The private channel it broadcasts on, without the `private-` prefix.
-    pub channel: String,
+    /// The private channels it broadcasts on, without the `private-` prefix.
+    pub channels: Vec<String>,
     /// The row that was read; `None` when everything was marked at once.
     pub public_id: Option<String>,
     /// The recipient's unread count after the read, so a listener need not ask.
@@ -71,7 +78,7 @@ impl NotificationRead {
         Self {
             notifiable_type: notifiable.notifiable_type(),
             notifiable_key: notifiable.notifiable_key(),
-            channel: notifiable.receives_broadcast_notifications_on(),
+            channels: notifiable.receives_broadcast_notifications_on(),
             public_id,
             unread_count,
         }
@@ -80,7 +87,7 @@ impl NotificationRead {
 
 impl Broadcast for NotificationRead {
     fn broadcast_on(&self) -> laravel::Result<Vec<Channel>> {
-        Ok(vec![Channel::private(self.channel.clone())?])
+        private(&self.channels)
     }
 
     fn broadcast_as(&self) -> &str {

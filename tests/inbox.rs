@@ -61,7 +61,7 @@ async fn stores_the_notification_and_broadcasts_it(_app: Application) -> laravel
     events.assert_dispatched_where::<NotificationBroadcasted>(|event| {
         event.notification.public_id.as_deref() == Some(public_id.as_str())
             && event.notification.announce
-            && event.channel == format!("user.{}", user.id)
+            && event.channels == [format!("user.{}", user.id)]
     });
     // Inbox and live are the package's own; Laravel for Rust sends the rest.
     notifications.assert_sent_to_where::<TestNotification>(&user, |sent| sent.mail().is_some());
@@ -126,7 +126,10 @@ async fn broadcasts_on_a_channel_the_recipient_names_itself(
 ) -> laravel::Result<()> {
     let user = BroadcastRoutingUser(make_user().await?);
     let event = NotificationBroadcasted::new(&user, PayloadData::new("n"));
-    assert_eq!(event.channel, format!("inbox.{}", user.0.id));
+    assert_eq!(
+        event.channels,
+        [format!("inbox.{}", user.0.id), "support".to_owned()]
+    );
     Ok(())
 }
 
