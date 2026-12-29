@@ -1,6 +1,6 @@
 [package]
 name = "laravel-rust-notification-delivery"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 rust-version = "1.99"
 description = "Notification delivery for Laravel for Rust: stored notifications with read state, per-recipient channel preferences, and a gate chain that decides delivery before any channel runs."
