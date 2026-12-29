@@ -550,7 +550,7 @@ pub async fn statement(sql: impl Into<String>) -> laravel::Result<()> {
     laravel::resolve::<DatabaseManager>()
         .await?
         .default_connection()?
-        .query(laravel::db::sqlx::AssertSqlSafe(sql.into()))
+        .query(laravel::db::AssertSqlSafe(sql.into()))
         .statement()
         .await?;
     Ok(())

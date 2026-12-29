@@ -35,7 +35,7 @@ Every application that needs a notification bell grows this layer itself, usuall
 cargo add laravel-rust-notification-delivery
 ```
 
-The crate brings no database driver of its own: it uses whichever one your application enables on `laravel-rust` (`database-sqlite`, `database-postgres` or `database-mysql`).
+The crate brings no database driver of its own: it uses whichever one your application enables on `laravel-rust` 0.7 (`database-sqlite`, `database-postgres` or `database-mysql`).
 
 Register the provider and your notification types. The provider brings the config, the migrations, the `notification-delivery:prune` command and the per-request preference cache:
 
@@ -241,6 +241,9 @@ PRs welcome — branch off and target `dev`. Conventional Commits required (enfo
 ## 🛣️ Versioning
 
 [Semantic Versioning](https://semver.org/) via [bumpthis](https://github.com/kirchDev/bumpthis) — see [CHANGELOG.md](CHANGELOG.md). The `laravel-rust` crate is pre-1.0 as well, so a minor release of this crate may follow a breaking minor release of `laravel-rust`.
+
+> [!WARNING]
+> **Upgrading from 0.1 with ULID keys:** `laravel-rust` 0.4 and later write ULIDs in lowercase, earlier versions in uppercase. PostgreSQL and SQLite compare them by case, so [lowercase the stored keys](docs/1.guides/6.upgrade-to-laravel-rust-0-7.md) when you upgrade.
 
 ## 📄 License
 

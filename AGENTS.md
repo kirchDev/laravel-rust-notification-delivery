@@ -21,6 +21,8 @@ A Rust **library crate**, not an app: stored notifications with read state, per-
 - Every write to preferences calls `preferences::forget`. A new write path that skips it serves stale preferences for the rest of the request.
 - `delivers` answers `false` outside a send through `to(…)`; that is what stops a direct `laravel::notification` send from skipping the preferences. Keep it.
 - A deferred pair must be registered in `Deferrable`; `send` checks it **before** writing anything, so a failed send never leaves a half-written inbox.
+- A preference is written with one `upsert` on the table's unique index. Don't split it into a check and a write: two tabs saving at once would hit the index.
+- ULIDs are stored in lowercase, as Laravel writes them. Never build one through the `ulid` crate, which prints uppercase.
 - No preference row means "undecided", never "off" — the type's default applies.
 - The migrations keep laravel-notification-delivery's file names (`0001_01_01_<sequence>_<name>.rs`) and produce its schema for the same settings, so a shared database counts them as run. Don't rename them; a new migration takes the next sequence number.
 - The stored `payload` JSON and the broadcast payloads (`publicId`, `announce`, `unreadCount`) are read by frontends of both implementations — keep the shape.
