@@ -117,7 +117,7 @@ impl MemberInvited {
 }
 ```
 
-Send through `laravel_notification_delivery::to(…)`, with `.send(n)` or `.queue(n)`. `delivers` answers `false` outside such a send, so a notification sent straight through `laravel::notification` never skips the recipient's preferences.
+Send through `laravel_notification_delivery::to(…)`, with `.send(n)` or `.queue(n)`; `.locale("de")` before either picks the language of the messages, held-back ones included. `delivers` answers `false` outside such a send, so a notification sent straight through `laravel::notification` never skips the recipient's preferences.
 
 ## ✨ Features
 

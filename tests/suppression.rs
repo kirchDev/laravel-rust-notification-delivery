@@ -397,3 +397,36 @@ async fn lets_a_stored_row_override_an_always_default(_app: Application) -> lara
     }
     Ok(())
 }
+
+#[laravel::test(app = common::deferring)]
+async fn delivers_a_held_back_channel_in_the_language_the_sender_chose(
+    _app: Application,
+) -> laravel::Result<()> {
+    let user = make_user().await?;
+    let notifications = notification::fake();
+
+    // The test queue runs the held-back job at once.
+    to(&user)
+        .locale("de")
+        .send(notification_of(Kind::Invited))
+        .await?;
+
+    notifications.assert_sent_to_where::<TestNotification>(&user, |sent| {
+        sent.mail().and_then(|mail| mail.text()) == Some("de")
+    });
+    Ok(())
+}
+
+#[tokio::test]
+async fn reads_a_job_queued_before_jobs_carried_a_language() -> laravel::Result<()> {
+    // Laravel for Rust has no public way to decode a payload; this is the call a worker makes.
+    let job = <DeliverDeferredNotification as queue::Queueable>::__restore(serde_json::json!({
+        "notification": "pair",
+        "data": {},
+        "notifiable": 1,
+        "channel": "mail",
+    }))
+    .await?;
+    assert_eq!(job.locale, None);
+    Ok(())
+}

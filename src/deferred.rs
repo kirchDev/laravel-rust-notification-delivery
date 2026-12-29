@@ -119,12 +119,13 @@ pub(crate) async fn schedule<T: Any, N: Any>(
     notification: &T,
     notifiable: &N,
     held: &Deferred,
+    locale: Option<&str>,
 ) -> laravel::Result<()> {
     let delay = i64::try_from(held.delay_seconds).unwrap_or(i64::MAX);
-    DeliverDeferredNotification::from_entry(entry, notification, notifiable, held.channel)?
-        .dispatch()
-        .delay(delay.seconds())
-        .await?;
+    let mut job =
+        DeliverDeferredNotification::from_entry(entry, notification, notifiable, held.channel)?;
+    job.locale = locale.map(str::to_owned);
+    job.dispatch().delay(delay.seconds()).await?;
     Ok(())
 }
 
@@ -150,6 +151,11 @@ pub struct DeliverDeferredNotification {
     pub notifiable: Json,
     /// The value of the held channel.
     pub channel: String,
+    /// The language the sender chose with [`PendingDelivery::locale`](crate::PendingDelivery::locale),
+    /// or `None` for the one the recipient prefers. Defaulted, so jobs queued by a version without
+    /// it still run.
+    #[serde(default)]
+    pub locale: Option<String>,
 }
 
 impl DeliverDeferredNotification {
@@ -178,6 +184,7 @@ impl DeliverDeferredNotification {
             data: (entry.notification)(notification)?,
             notifiable: (entry.notifiable)(notifiable)?,
             channel: channel.value().to_owned(),
+            locale: None,
         })
     }
 }
@@ -237,7 +244,7 @@ where
         }
 
         let decision = DeliveryDecision::new(vec![channel], Vec::new(), Vec::new());
-        deliver_now(&notifiable, notification, decision).await
+        deliver_now(&notifiable, notification, decision, job.locale).await
     })
     .await
 }
