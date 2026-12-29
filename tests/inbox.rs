@@ -455,3 +455,30 @@ async fn reads_the_stored_payload_back_as_the_object_that_wrote_it(
     assert_eq!(user.delivered_notifications(20).await?.len(), 1);
     Ok(())
 }
+
+#[laravel::test(app = common::create)]
+async fn sends_and_queues_in_the_language_the_sender_chose(
+    _app: Application,
+) -> laravel::Result<()> {
+    let user = make_user().await?;
+    let notifications = notification::fake();
+    let in_language = |language: &'static str| {
+        move |sent: &notification::SentNotification<TestNotification>| {
+            sent.mail().and_then(|mail| mail.text()) == Some(language)
+        }
+    };
+
+    to(&user).send(notification_of(Kind::Invited)).await?;
+    notifications.assert_sent_to_where(&user, in_language("en"));
+    to(&user)
+        .locale("de")
+        .send(notification_of(Kind::Invited))
+        .await?;
+    notifications.assert_sent_to_where(&user, in_language("de"));
+    to(&user)
+        .locale("fr")
+        .queue(notification_of(Kind::Invited))
+        .await?;
+    notifications.assert_sent_to_where(&user, in_language("fr"));
+    Ok(())
+}

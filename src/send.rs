@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use laravel::notification::{Notifiables, Notification};
+use laravel::notification::{Notifiables, Notification, PendingNotification};
 use laravel::time::Moment;
 
 use crate::channel::{Channel, CoreChannel};
@@ -92,6 +92,7 @@ pub fn decision<N: ?Sized>(notifiable: &N) -> Option<DeliveryDecision> {
 pub fn to<'a, N: Notifiable>(notifiables: impl Notifiables<'a, N>) -> PendingDelivery<'a, N> {
     PendingDelivery {
         notifiables: notifiables.into_notifiables(),
+        locale: None,
     }
 }
 
@@ -99,9 +100,21 @@ pub fn to<'a, N: Notifiable>(notifiables: impl Notifiables<'a, N>) -> PendingDel
 #[must_use = "a notification is delivered only by `send` or `queue`"]
 pub struct PendingDelivery<'a, N> {
     notifiables: Vec<&'a N>,
+    locale: Option<String>,
 }
 
 impl<'a, N: Notifiable> PendingDelivery<'a, N> {
+    /// Build every message in this language, whichever one the recipients prefer. A channel the
+    /// suppression policy holds back keeps it until it is delivered.
+    ///
+    /// Without it, each message is in the language its recipient prefers on that channel, such as
+    /// `ReceivesMail::preferred_locale`, or else in the sender's. The inbox stores translation keys
+    /// rather than text, so its row is the same in every language.
+    pub fn locale(mut self, locale: impl Into<String>) -> Self {
+        self.locale = Some(locale.into());
+        self
+    }
+
     /// Run the gate chain for each recipient, store the inbox row and fire its broadcast, hold
     /// back what the suppression policy deferred, and send the rest now.
     ///
@@ -113,12 +126,15 @@ impl<'a, N: Notifiable> PendingDelivery<'a, N> {
     where
         T: TypedNotification + Notification<N>,
     {
-        let notifiables = self.notifiables;
-        let decisions = prepare(&notifiables, &notification).await?;
+        let Self {
+            notifiables,
+            locale,
+        } = self;
+        let decisions = prepare(&notifiables, &notification, locale.as_deref()).await?;
         DECISIONS
             .scope(
                 decisions,
-                laravel::notification::to(notifiables)
+                addressed(notifiables, locale)
                     .send(notification)
                     .into_future(),
             )
@@ -134,6 +150,7 @@ impl<'a, N: Notifiable> PendingDelivery<'a, N> {
     {
         PendingQueuedDelivery {
             notifiables: self.notifiables,
+            locale: self.locale,
             notification,
             connection: None,
             queue: None,
@@ -147,6 +164,7 @@ impl<'a, N: Notifiable> PendingDelivery<'a, N> {
 #[must_use = "a notification is delivered only when awaited"]
 pub struct PendingQueuedDelivery<'a, N, T> {
     notifiables: Vec<&'a N>,
+    locale: Option<String>,
     notification: T,
     connection: Option<String>,
     queue: Option<String>,
@@ -180,13 +198,14 @@ impl<N: Notifiable, T: TypedNotification + Notification<N>> PendingQueuedDeliver
     pub async fn dispatch(self) -> laravel::Result<()> {
         let Self {
             notifiables,
+            locale,
             notification,
             connection,
             queue,
             delay,
         } = self;
-        let decisions = prepare(&notifiables, &notification).await?;
-        let mut pending = laravel::notification::to(notifiables).queue(notification);
+        let decisions = prepare(&notifiables, &notification, locale.as_deref()).await?;
+        let mut pending = addressed(notifiables, locale).queue(notification);
         if let Some(connection) = connection {
             pending = pending.on_connection(connection);
         }
@@ -211,6 +230,18 @@ impl<'a, N: Notifiable, T: TypedNotification + Notification<N>> IntoFuture
     }
 }
 
+/// Laravel for Rust's own pending notification, in `locale` when the caller chose one.
+fn addressed<'a, N: Notifiable>(
+    notifiables: impl Notifiables<'a, N>,
+    locale: Option<String>,
+) -> PendingNotification<'a, N> {
+    let pending = laravel::notification::to(notifiables);
+    match locale {
+        Some(locale) => pending.locale(locale),
+        None => pending,
+    }
+}
+
 /// Decide for every recipient, then act on the decisions: the inbox row and its broadcast first,
 /// then the deferred jobs. Nothing is stored or scheduled until every recipient is decided and
 /// every deferral is known to be deliverable later, so a configuration error never leaves half a
@@ -218,6 +249,7 @@ impl<'a, N: Notifiable, T: TypedNotification + Notification<N>> IntoFuture
 async fn prepare<N, T>(
     notifiables: &[&N],
     notification: &T,
+    locale: Option<&str>,
 ) -> laravel::Result<HashMap<usize, DeliveryDecision>>
 where
     N: Notifiable,
@@ -248,7 +280,7 @@ where
             }
             if let Some(entry) = deferrals {
                 for held in decision.deferred() {
-                    deferred::schedule(entry, notification, notifiable, held).await?;
+                    deferred::schedule(entry, notification, notifiable, held, locale).await?;
                 }
             }
             decisions.insert(address(notifiable), decision);
@@ -264,6 +296,7 @@ pub(crate) async fn deliver_now<N, T>(
     notifiable: &N,
     notification: T,
     decision: DeliveryDecision,
+    locale: Option<String>,
 ) -> laravel::Result<()>
 where
     N: Notifiable,
@@ -273,7 +306,7 @@ where
     DECISIONS
         .scope(
             decisions,
-            laravel::notification::to(notifiable)
+            addressed(notifiable, locale)
                 .send(notification)
                 .into_future(),
         )

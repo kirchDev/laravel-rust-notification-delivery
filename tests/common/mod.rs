@@ -361,8 +361,11 @@ impl TypedNotification for TestNotification {
 
 #[laravel::notification]
 impl TestNotification {
+    /// The body is the language the message was built in.
     fn mail(&self, _: &User) -> Message {
-        Message::new().subject(format!("notification.{}", self.notification_type().value()))
+        Message::new()
+            .subject(format!("notification.{}", self.notification_type().value()))
+            .text(laravel::lang::locale())
     }
 
     #[via(Push)]
