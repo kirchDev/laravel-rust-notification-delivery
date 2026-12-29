@@ -72,10 +72,10 @@ pub(crate) fn notifications_of(
     Some(
         db::table(config.tables.notifications.as_str())
             .filter(col("notifiable_type").eq(notifiable.notifiable_type()))
-            .filter(
-                col(config.columns.notifiable_morph_key.as_str())
-                    .eq(key.bind(config.keys.notifiable_morph)),
-            ),
+            .filter(key.names(
+                &config.columns.notifiable_morph_key,
+                config.keys.notifiable_morph,
+            )),
     )
 }
 

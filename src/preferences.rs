@@ -5,9 +5,11 @@ use std::sync::Arc;
 
 use laravel::db::{self, FromRow, Row, col};
 use laravel::http::{Next, Request, Response, middleware};
+use laravel::time::Timestamp;
 
 use crate::channel::{Channel, ChannelPreference};
 use crate::config::settings;
+use crate::key::Key;
 use crate::notifiable::{Notifiable, morph_of};
 use crate::types::{NotificationType, group_key};
 
@@ -51,6 +53,8 @@ type Rows = Arc<HashMap<String, Stored>>;
 
 struct Preference {
     key: String,
+    notifiable_key: String,
+    updated_at: Option<Timestamp>,
     stored: Stored,
 }
 
@@ -60,6 +64,10 @@ impl FromRow for Preference {
         let channel: String = row.try_get("channel")?;
         Ok(Self {
             key: format!("{preference}|{channel}"),
+            notifiable_key: row
+                .try_get::<Key>(settings().columns.notifiable_morph_key.as_str())?
+                .to_string(),
+            updated_at: row.try_get("updated_at")?,
             stored: Stored {
                 enabled: row.try_get("enabled")?,
                 bypass_suppression: row.try_get("bypass_suppression")?,
@@ -125,15 +133,26 @@ async fn rows_for(notifiable: &dyn Notifiable) -> laravel::Result<Rows> {
         None => Arc::default(),
         Some((morph_type, key)) => {
             let config = settings();
-            let rows = db::table(config.tables.preferences.as_str())
-                .select(["type", "channel", "enabled", "bypass_suppression"])
+            let morph_key = config.columns.notifiable_morph_key.as_str();
+            let mut rows = db::table(config.tables.preferences.as_str())
+                .select([
+                    morph_key,
+                    "type",
+                    "channel",
+                    "enabled",
+                    "bypass_suppression",
+                    "updated_at",
+                ])
                 .filter(col("notifiable_type").eq(morph_type))
-                .filter(
-                    col(config.columns.notifiable_morph_key.as_str())
-                        .eq(key.bind(config.keys.notifiable_morph)),
-                )
+                .filter(key.names(morph_key, config.keys.notifiable_morph))
                 .get::<Preference>()
                 .await?;
+            // Two rows answer the same question only when one spells the recipient's ULID in
+            // uppercase and the other in lowercase. The newer answer comes last and wins; within
+            // the same second it is the lowercase one, which is how rows are written today.
+            rows.sort_by(|a, b| {
+                (&a.updated_at, &a.notifiable_key).cmp(&(&b.updated_at, &b.notifiable_key))
+            });
             Arc::new(rows.into_iter().map(|row| (row.key, row.stored)).collect())
         }
     };
