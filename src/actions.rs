@@ -87,7 +87,7 @@ pub async fn mark_notification_as_read(
     // The update itself checks that the row is still unread, so two tabs reading at once announce
     // the read once.
     let moved = query
-        .filter(col("id").eq(id.bind(config.keys.primary)))
+        .filter(id.names("id", config.keys.primary))
         .filter(col("read_at").is_null())
         .update(Values::new().set("read_at", laravel::now()))
         .await?;
@@ -187,10 +187,10 @@ pub async fn update_notification_preference(
     let Some(preference) = preference else {
         db::table(config.tables.preferences.as_str())
             .filter(col("notifiable_type").eq(morph_type))
-            .filter(
-                col(config.columns.notifiable_morph_key.as_str())
-                    .eq(key.bind(config.keys.notifiable_morph)),
-            )
+            .filter(key.names(
+                &config.columns.notifiable_morph_key,
+                config.keys.notifiable_morph,
+            ))
             .filter(col("type").eq(target.key()))
             .filter(col("channel").eq(channel.value()))
             .delete()
@@ -204,7 +204,7 @@ pub async fn update_notification_preference(
     let bypass = preference.bypasses_suppression().then_some(true);
     // One statement on the table's unique index, so two tabs saving the same switch at once both
     // succeed and the later one wins.
-    let mut row = morph_values(morph_type, &key, &config)
+    let mut row = morph_values(morph_type.clone(), &key, &config)
         .set("type", target.key())
         .set("channel", channel.value())
         .set("enabled", preference.delivers())
@@ -224,6 +224,22 @@ pub async fn update_notification_preference(
             ["enabled", "bypass_suppression", "updated_at"],
         )
         .await?;
+    // The answer just stored replaces one from before Laravel for Rust 0.4, whose uppercase ULID
+    // the index takes for another recipient. Where the database ignores case the upsert already
+    // found that row, and the second comparison keeps it.
+    if config.keys.notifiable_morph == KeyType::Ulid
+        && let Some(uppercase) = key.uppercase_ulid()
+    {
+        let morph_key = config.columns.notifiable_morph_key.as_str();
+        db::table(config.tables.preferences.as_str())
+            .filter(col("notifiable_type").eq(morph_type))
+            .filter(col(morph_key).eq(uppercase))
+            .filter(col(morph_key).ne(key.bind(KeyType::Ulid)))
+            .filter(col("type").eq(target.key()))
+            .filter(col("channel").eq(channel.value()))
+            .delete()
+            .await?;
+    }
     preferences::forget(notifiable);
     Ok(())
 }

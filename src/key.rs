@@ -1,6 +1,6 @@
 use std::fmt;
 
-use laravel::db::{Decode, Nullable, Row, Value};
+use laravel::db::{Condition, Decode, Nullable, Row, Value, col};
 use laravel::str::{Ulid, Uuid};
 use serde::{Deserialize, Serialize};
 
@@ -24,7 +24,7 @@ impl Key {
         }
     }
 
-    /// The key as a value bound for a column of `kind`. A UUID binds as a UUID, so PostgreSQL's
+    /// The key as a value written to a column of `kind`. To find rows, use [`Key::names`]. A UUID binds as a UUID, so PostgreSQL's
     /// `uuid` columns compare it without a cast.
     pub(crate) fn bind(&self, kind: KeyType) -> Value<'static> {
         match (self, kind) {
@@ -39,6 +39,50 @@ impl Key {
             },
             (Self::Text(text), KeyType::Id) => Value::Text(Some(text.clone().into())),
         }
+    }
+
+    /// Whether the column of `kind` holds this key, however its row spells it.
+    ///
+    /// Laravel for Rust stored ULIDs in uppercase before 0.4 and stores them in lowercase since.
+    /// PostgreSQL and SQLite compare text by case, so looking for one spelling would miss the
+    /// other's rows, and a missed preference is an opt-out that no longer applies.
+    pub(crate) fn names(&self, column: &str, kind: KeyType) -> Condition {
+        match self.uppercase_ulid() {
+            Some(uppercase) if kind == KeyType::Ulid => {
+                col(column).is_in([self.bind(kind), uppercase])
+            }
+            _ => col(column).eq(self.bind(kind)),
+        }
+    }
+
+    /// Whether a column of the application's own, whose type the package doesn't know, holds this
+    /// key.
+    pub(crate) fn names_foreign(&self, column: &str) -> Condition {
+        let kind = if self.uppercase_ulid().is_some() {
+            KeyType::Ulid
+        } else {
+            KeyType::Id
+        };
+        self.names(column, kind)
+    }
+
+    /// The key as it was read from a column of `kind`, for finding exactly that row again.
+    pub(crate) fn as_stored(&self, kind: KeyType) -> Value<'static> {
+        match kind {
+            KeyType::Ulid => self.into(),
+            KeyType::Id | KeyType::Uuid => self.bind(kind),
+        }
+    }
+
+    /// The spelling Laravel for Rust stored a ULID in before 0.4, or `None` for any other key.
+    pub(crate) fn uppercase_ulid(&self) -> Option<Value<'static>> {
+        let Self::Text(text) = self else {
+            return None;
+        };
+        let ulid = text.parse::<Ulid>().ok()?;
+        Some(Value::Text(Some(
+            ulid.to_string().to_ascii_uppercase().into(),
+        )))
     }
 }
 

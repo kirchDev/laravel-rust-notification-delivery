@@ -23,7 +23,7 @@ A Rust **library crate**, not an app: stored notifications with read state, per-
 - A deferred pair must be registered in `Deferrable`; `send` checks it **before** writing anything, so a failed send never leaves a half-written inbox.
 - A held-back job carries the notification encrypted (`DeliverDeferredNotification::data`) and hands the channel to the framework's queued delivery. Never put notification content in the job in the clear, or send from the job itself.
 - A preference is written with one `upsert` on the table's unique index. Don't split it into a check and a write: two tabs saving at once would hit the index.
-- ULIDs are stored in lowercase, as Laravel writes them. Never build one through the `ulid` crate, which prints uppercase.
+- ULIDs are stored in lowercase, as Laravel writes them. Never build one through the `ulid` crate, which prints uppercase. Rows from before laravel-rust 0.4 hold them in uppercase: write a key with `Key::bind`, but look rows up with `Key::names`, which matches both. A lookup that misses the uppercase row drops an opt-out.
 - No preference row means "undecided", never "off" — the type's default applies.
 - The migrations keep laravel-notification-delivery's file names (`0001_01_01_<sequence>_<name>.rs`) and produce its schema for the same settings, so a shared database counts them as run. Don't rename them; a new migration takes the next sequence number.
 - The stored `payload` JSON and the broadcast payloads (`publicId`, `announce`, `unreadCount`) are read by frontends of both implementations — keep the shape.

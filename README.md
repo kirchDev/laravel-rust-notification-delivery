@@ -243,7 +243,7 @@ PRs welcome — branch off and target `dev`. Conventional Commits required (enfo
 [Semantic Versioning](https://semver.org/) via [bumpthis](https://github.com/kirchDev/bumpthis) — see [CHANGELOG.md](CHANGELOG.md). The `laravel-rust` crate is pre-1.0 as well, so a minor release of this crate may follow a breaking minor release of `laravel-rust`.
 
 > [!WARNING]
-> **Upgrading from 0.1 with ULID keys:** `laravel-rust` 0.4 and later write ULIDs in lowercase, earlier versions in uppercase. PostgreSQL and SQLite compare them by case, so [lowercase the stored keys](docs/1.guides/6.upgrade-to-laravel-rust-0-7.md) when you upgrade.
+> **Upgrading from 0.1 with ULID keys:** `laravel-rust` 0.4 and later write ULIDs in lowercase, earlier versions in uppercase. Rows this crate stored in uppercase, opt-outs included, keep applying. [Lowercase the keys](docs/1.guides/6.upgrade-to-laravel-rust-0-7.md) of the models you notify, and this crate's rows if Laravel reads them too.
 
 ## 📄 License
 
