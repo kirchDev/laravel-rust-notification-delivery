@@ -125,7 +125,7 @@ Send through `laravel_notification_delivery::to(…)`, with `.send(n)` or `.queu
 - **🎚️ Preferences that resolve three ways** — per type, per group, or the type's own default. Sparse storage: a new type ships with its default and no backfill.
 - **🚪 A gate chain before the channel selection** — availability, locked channels, the recipient's choice, then your own suppression policy.
 - **🧩 Channels are a trait, not an enum** — the crate ships `inbox`, `live` and `mail`; you add push, SMS or anything else.
-- **⏳ Deferred delivery** — a held-back channel becomes a queued job that delivers only if the notification is still unread.
+- **⏳ Deferred delivery** — a held-back channel becomes a queued job that delivers only if the notification is still unread. The notification waits encrypted, on the connection and queue you chose.
 - **📡 One broadcast, two jobs** — the same event carries the data sync **and** the interruption, so switching the toast off never leaves the bell stale.
 - **🧰 Configurable schema** — table names, the morph key column and key types (`Id` / `Uuid` / `Ulid`).
 - **🔁 Shared database with laravel-notification-delivery** — same tables, same migration names.
@@ -155,7 +155,7 @@ Gate 4 defaults to `NeverSuppress`. `DeviceSessionSuppression` holds quietable c
 <details>
 <summary>Deferred delivery needs the pair registered</summary>
 
-A deferred channel is delivered by the `notification-delivery.deliver-deferred` job, which rebuilds the notification from JSON and loads the recipient again by its key. Register every notification/recipient pair that may be held back:
+A deferred channel is delivered by the `notification-delivery.deliver-deferred` job, which rebuilds the notification and loads the recipient again by its key. The notification is encrypted with your application key while it waits; once the hold is over, the job hands the channel to Laravel for Rust's own queued delivery, with its retries. Register every notification/recipient pair that may be held back:
 
 ```rust
 delivery.deferrable.add::<MemberInvited, User>();  // MemberInvited: Serialize + Deserialize, User: #[model]
